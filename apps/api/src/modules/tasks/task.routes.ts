@@ -4,7 +4,7 @@ import { validateRequest } from '@/shared/middleware/validate';
 import { apiRateLimit, taskCreationLimit } from '@/shared/middleware/rate-limit';
 import { createTaskSchema, updateTaskSchema, taskIdSchema } from './task.validators';
 
-const router = Router();
+const router: Router = Router();
 
 router.get(
   '/',

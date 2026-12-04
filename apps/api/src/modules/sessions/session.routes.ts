@@ -3,7 +3,7 @@ import { validateRequest } from '@/shared/middleware/validate';
 import { SessionController } from './session.controller';
 import { startSessionSchema, completeSessionSchema } from './session.validators';
 
-const router = Router();
+const router: Router = Router();
 const controller = new SessionController();
 
 router.post(

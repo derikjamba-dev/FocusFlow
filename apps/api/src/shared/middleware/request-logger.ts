@@ -4,7 +4,7 @@ import { Request, Response, NextFunction } from 'express';
 
 // Custom tokens
 morgan.token('user-id', (req: any) => req.user?.id || 'anonymous');
-morgan.token('body', (req) => JSON.stringify(req.body));
+morgan.token('body', (req: any) => JSON.stringify(req.body));
 
 export const requestLogger = morgan(
   ':method :url :status :response-time ms - :user-id',

@@ -8,7 +8,7 @@ import { prisma } from '@/shared/database/prisma';
 import { redis } from '@/shared/database/redis';
 import { startWorkers } from '@/shared/queues/queue.service';
 
-const PORT = process.env.API_PORT || 4000;
+const PORT = Number(process.env.PORT || process.env.API_PORT || 4000);
 
 async function bootstrap() {
   try {

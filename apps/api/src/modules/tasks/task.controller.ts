@@ -5,7 +5,7 @@ export class TaskController {
   async getTasks(req: Request, res: Response) {
     const { page = 1, limit = 20, status, priority, sortBy = 'createdAt' } = req.query;
 
-    const result = await taskService.getTasks({
+    const result: any = await taskService.getTasks({
       page: Number(page),
       limit: Math.min(Number(limit), 100),
       status: status as any,

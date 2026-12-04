@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { StatsController } from './stats.controller';
 
-const router = Router();
+const router: Router = Router();
 const controller = new StatsController();
 
 router.get('/daily', controller.getDailyStats.bind(controller));

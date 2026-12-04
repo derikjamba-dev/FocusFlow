@@ -8,8 +8,8 @@ export const createRateLimiter = (options: {
   keyPrefix?: string;
   message?: string;
 }) => {
-  const sendCommand = (...args: string[]): Promise<string> =>
-    redis.call(...args) as Promise<string>;
+  const sendCommand = (...args: string[]): Promise<any> =>
+    (redis.call as any)(...args);
 
   return rateLimit({
     store: new RedisStore({

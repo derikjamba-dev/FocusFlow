@@ -1,0 +1,4 @@
+R_DEF: Internal format may change without notice
+local
+string focusflow_accessibility_description
+xml focusflow_accessibility_config

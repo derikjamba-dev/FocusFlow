@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -12,6 +13,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 public class FocusBlockAccessibilityService extends AccessibilityService {
+
+  private static final String TAG = "FocusFlowBlock";
 
   private static FocusBlockAccessibilityService instance;
 
@@ -138,6 +141,11 @@ public class FocusBlockAccessibilityService extends AccessibilityService {
     }
 
     String packageName = pkg.toString();
+    if (packageName.equals(getPackageName())) {
+      // Ignore window events caused by our own overlay/activity; otherwise adding
+      // the overlay would immediately hide it again.
+      return;
+    }
     if (!blockedPackages.contains(packageName)) {
       hideOverlay();
       return;
@@ -192,6 +200,7 @@ public class FocusBlockAccessibilityService extends AccessibilityService {
       overlayView.bind();
       wm.addView(overlayView, overlayView.getOverlayParams());
     } catch (Exception e) {
+      Log.e(TAG, "showOverlay failed", e);
       overlayView = null;
     }
   }

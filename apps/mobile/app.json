@@ -25,6 +25,17 @@
     "plugins": [
       "expo-audio",
       "./plugins/with-focusblock",
+      [
+        "./plugins/with-cleartext-traffic",
+        {
+          "hosts": [
+            "192.168.1.137",
+            "10.0.2.2",
+            "localhost",
+            "127.0.0.1"
+          ]
+        }
+      ],
       "@react-native-community/datetimepicker"
     ]
   }

@@ -4,5 +4,5 @@ import { API_BASE_URL } from '../config';
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 10000,
+  timeout: 30000,
 });

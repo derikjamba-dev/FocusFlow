@@ -61,16 +61,30 @@ describe('offline sync', () => {
     expect(result).toEqual({ synced: 1, dropped: 1, pending: 0 });
   });
 
-  it('treats 409 as transient instead of dropping the mutation', async () => {
+  it('treats an idempotency in-progress 409 as transient', async () => {
     enqueue({ method: 'POST', url: '/tasks', label: 'in-flight' });
 
-    request.mockRejectedValueOnce({ response: { status: 409 } });
+    request.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'IDEMPOTENCY_IN_PROGRESS' } },
+    });
 
     const result = await flushQueue(queryClient, { force: true });
 
     expect(result.synced).toBe(0);
     expect(result.pending).toBe(1);
     expect(readQueue()[0].attempts).toBe(1);
+  });
+
+  it('drops a domain conflict (409) instead of blocking the queue forever', async () => {
+    enqueue({ method: 'POST', url: '/sessions', label: 'conflict' });
+
+    request.mockRejectedValueOnce({
+      response: { status: 409, data: { error: 'An active session already exists' } },
+    });
+
+    const result = await flushQueue(queryClient, { force: true });
+
+    expect(result).toEqual({ synced: 0, dropped: 1, pending: 0 });
   });
 
   it('respects backoff for automatic retries but allows a forced retry', async () => {

@@ -16,9 +16,15 @@ interface SyncResult {
 
 let running: Promise<SyncResult> | null = null;
 
-function isPermanentFailure(status: number): boolean {
-  // 408/409/429 are transient or mean "already in progress"; keep the item.
-  return status >= 400 && status < 500 && ![408, 409, 429].includes(status);
+function isPermanentFailure(error: any): boolean {
+  const status = error?.response?.status as number | undefined;
+  if (!status) return false;
+  // Transient: timeouts, rate limits, and our own "already in progress".
+  if (status === 408 || status === 429) return false;
+  if (status === 409) {
+    return error?.response?.data?.code !== 'IDEMPOTENCY_IN_PROGRESS';
+  }
+  return status >= 400 && status < 500;
 }
 
 async function run(queryClient: QueryClient, force: boolean): Promise<SyncResult> {
@@ -50,9 +56,7 @@ async function run(queryClient: QueryClient, force: boolean): Promise<SyncResult
       removeQueued(entry.id);
       synced += 1;
     } catch (error: any) {
-      const status = error?.response?.status as number | undefined;
-
-      if (status && isPermanentFailure(status)) {
+      if (isPermanentFailure(error)) {
         removeQueued(entry.id);
         dropped += 1;
         continue;

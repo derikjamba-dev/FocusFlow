@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -6,6 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from './src/providers/query-provider';
 import { COLORS } from './src/theme';
+import { useAuthStore } from './src/store/auth-store';
+import { signOut } from './src/lib/sign-out';
 import DashboardScreen from './src/screens/DashboardScreen';
 import TasksScreen from './src/screens/TasksScreen';
 import SessionsScreen from './src/screens/SessionsScreen';
@@ -13,6 +16,9 @@ import AnalyticsScreen from './src/screens/AnalyticsScreen';
 import TimerScreen from './src/screens/TimerScreen';
 import BlocklistScreen from './src/screens/BlocklistScreen';
 import NewTaskScreen from './src/screens/NewTaskScreen';
+import LoginScreen from './src/screens/LoginScreen';
+import RegisterScreen from './src/screens/RegisterScreen';
+import { Spinner } from './src/components/ui/Spinner';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 const Stack = createNativeStackNavigator();
@@ -50,6 +56,20 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   );
 }
 
+function SignOutButton() {
+  return (
+    <Pressable
+      onPress={signOut}
+      accessibilityRole="button"
+      accessibilityLabel="Sign out"
+      style={styles.signOut}
+      hitSlop={8}
+    >
+      <Ionicons name="log-out-outline" size={22} color={COLORS.muted} />
+    </Pressable>
+  );
+}
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -57,6 +77,7 @@ function MainTabs() {
         headerStyle: { backgroundColor: COLORS.bg },
         headerTintColor: COLORS.text,
         headerTitleStyle: { fontWeight: '700' },
+        headerRight: () => <SignOutButton />,
         tabBarStyle: {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
@@ -99,33 +120,72 @@ function MainTabs() {
   );
 }
 
+function AuthScreens() {
+  const [screen, setScreen] = useState<'login' | 'register'>('login');
+
+  return screen === 'login' ? (
+    <LoginScreen onSwitchToRegister={() => setScreen('register')} />
+  ) : (
+    <RegisterScreen onSwitchToLogin={() => setScreen('login')} />
+  );
+}
+
 export default function App() {
+  const token = useAuthStore((state) => state.token);
+  const hydrated = useAuthStore((state) => state.hydrated);
+  const hydrate = useAuthStore((state) => state.hydrate);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
   return (
     <QueryProvider>
       <SafeAreaProvider>
-        <NavigationContainer>
-          <StatusBar style="light" />
-          <Stack.Navigator
-            screenOptions={{
-              headerStyle: { backgroundColor: COLORS.card },
-              headerTintColor: COLORS.text,
-              contentStyle: { backgroundColor: COLORS.bg },
-            }}
-          >
-            <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
-            <Stack.Screen
-              name="Blocklist"
-              component={BlocklistScreen}
-              options={{ title: 'Apps bloqueadas', presentation: 'modal' }}
-            />
-            <Stack.Screen
-              name="NewTask"
-              component={NewTaskScreen}
-              options={{ title: 'New Task', presentation: 'modal' }}
-            />
-          </Stack.Navigator>
-        </NavigationContainer>
+        <StatusBar style="light" />
+        {!hydrated ? (
+          <View style={styles.loading}>
+            <Spinner />
+          </View>
+        ) : !token ? (
+          <AuthScreens />
+        ) : (
+          <NavigationContainer>
+            <Stack.Navigator
+              screenOptions={{
+                headerStyle: { backgroundColor: COLORS.card },
+                headerTintColor: COLORS.text,
+                contentStyle: { backgroundColor: COLORS.bg },
+              }}
+            >
+              <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="Blocklist"
+                component={BlocklistScreen}
+                options={{ title: 'Apps bloqueadas', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="NewTask"
+                component={NewTaskScreen}
+                options={{ title: 'New Task', presentation: 'modal' }}
+              />
+            </Stack.Navigator>
+          </NavigationContainer>
+        )}
       </SafeAreaProvider>
     </QueryProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.bg,
+  },
+  signOut: {
+    marginRight: 16,
+    padding: 2,
+  },
+});

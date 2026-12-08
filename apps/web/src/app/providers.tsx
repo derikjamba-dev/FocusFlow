@@ -7,11 +7,19 @@ import { useState } from 'react';
 import { ThemeSync } from '../components/ThemeSync';
 import { ServiceWorkerRegister } from '../components/ServiceWorkerRegister';
 import { OfflineSyncIndicator } from '../components/OfflineSyncIndicator';
+import { useAuthStore } from '../store/auth-store';
 
-const CACHE_KEY = 'focusflow-query-cache:v1';
+const CACHE_KEY = 'focusflow-query-cache:v2';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** One persisted cache per account, so accounts never see each other's data. */
+export function queryCacheKey(userId?: string | null): string {
+  return `${CACHE_KEY}:${userId ?? 'anonymous'}`;
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -36,7 +44,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       ? null
       : createSyncStoragePersister({
           storage: window.localStorage,
-          key: CACHE_KEY,
+          key: queryCacheKey(userId),
         })
   );
 

@@ -73,7 +73,7 @@ describe('StatsService daily stats', () => {
     });
     db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 4 });
 
-    const result = await statsService.getDailyStats('2026-12-08');
+    const result = await statsService.getDailyStats('user-1', '2026-12-08');
 
     expect(result).toEqual({
       id: 'stat-1',
@@ -85,14 +85,14 @@ describe('StatsService daily stats', () => {
     });
     expect(db.dailyStat.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { date: new Date('2026-12-08T00:00:00.000Z') },
+        where: { userId_date: { userId: 'user-1', date: new Date('2026-12-08T00:00:00.000Z') } },
         update: { tasksCompleted: 2, focusSessions: 3, focusMinutes: 90 },
       }),
     );
   });
 
   it('uses today when the date parameter is invalid', async () => {
-    const result = (await statsService.getDailyStats('not-a-date')) as any;
+    const result = (await statsService.getDailyStats('user-1', 'not-a-date')) as any;
 
     expect(localDateKey(new Date(result.date))).toBe(localDateKey());
   });
@@ -110,7 +110,7 @@ describe('StatsService weekly summary contract', () => {
       { endedAt: completedAt(addLocalDays(today, -2)), duration: 1800 },
     ]);
 
-    const summary = (await statsService.getWeeklySummary()) as any;
+    const summary = (await statsService.getWeeklySummary('user-1')) as any;
 
     expect(summary.days).toHaveLength(7);
     expect(summary.days.at(-1)).toMatchObject({
@@ -131,9 +131,9 @@ describe('StatsService weekly summary contract', () => {
   });
 
   it('caches the derived summary', async () => {
-    await statsService.getWeeklySummary();
+    await statsService.getWeeklySummary('user-1');
 
-    expect(cache.set).toHaveBeenCalledWith('stats:v3:weekly', expect.any(Object), 300);
+    expect(cache.set).toHaveBeenCalledWith('stats:v4:user-1:weekly', expect.any(Object), 300);
   });
 });
 
@@ -148,7 +148,7 @@ describe('StatsService monthly summary contract', () => {
       { priority: 'LOW', _count: { _all: 1 } },
     ]);
 
-    const summary = (await statsService.getMonthlySummary(2026, 12)) as any;
+    const summary = (await statsService.getMonthlySummary('user-1', 2026, 12)) as any;
 
     expect(summary.totalSessions).toBe(0);
     expect(summary.totalTasksCompleted).toBe(2);
@@ -169,7 +169,7 @@ describe('StatsService streak', () => {
     ]);
     db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 0 });
 
-    const result = await statsService.getStreak();
+    const result = await statsService.getStreak('user-1');
 
     expect(result).toEqual({ streak: 3, bestStreak: 3 });
     expect(db.dailyStat.update).toHaveBeenCalledWith(
@@ -185,7 +185,7 @@ describe('StatsService streak', () => {
     ]);
     db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 0 });
 
-    const result = await statsService.getStreak();
+    const result = await statsService.getStreak('user-1');
 
     expect(result.streak).toBe(2);
   });
@@ -193,7 +193,7 @@ describe('StatsService streak', () => {
   it('materializes today row when it does not exist yet', async () => {
     db.task.findMany.mockResolvedValue([]);
 
-    await statsService.getStreak();
+    await statsService.getStreak('user-1');
 
     expect(db.dailyStat.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -203,3 +203,4 @@ describe('StatsService streak', () => {
     expect(db.dailyStat.update).toHaveBeenCalled();
   });
 });
+

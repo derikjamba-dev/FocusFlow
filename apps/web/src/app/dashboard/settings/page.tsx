@@ -1,9 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useAppStore } from '../../../store/app-store';
+import { useAuthStore } from '../../../store/auth-store';
+import { authApi } from '../../../lib/api/auth';
+import { authErrorMessage } from '../../../lib/auth/errors';
 import { useTranslation } from '../../../lib/i18n';
 import { statsApi } from '../../../lib/api/stats';
 import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
 import { cn } from '../../../lib/utils';
 
 const DURATIONS = [15, 25, 50, 90];
@@ -21,6 +25,46 @@ export default function SettingsPage() {
   } = useAppStore();
   const { t } = useTranslation();
   const [permission, setPermission] = useState<string>('default');
+  const user = useAuthStore((state) => state.user);
+  const setAuth = useAuthStore((state) => state.setAuth);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
+  const changePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (newPassword.length < 8) {
+      setPasswordError('Password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match.');
+      return;
+    }
+
+    setPasswordLoading(true);
+    try {
+      const result = await authApi.changePassword({
+        currentPassword,
+        newPassword,
+      });
+      setAuth(result);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess('Password updated. Other devices were signed out.');
+    } catch (error) {
+      setPasswordError(authErrorMessage(error, 'Could not change the password'));
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof Notification !== 'undefined') {
@@ -86,6 +130,55 @@ export default function SettingsPage() {
               ))}
             </div>
           </fieldset>
+        </section>
+
+        {/* Account */}
+        <section className="bg-card border border-border rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-text mb-1">Account</h2>
+          <p className="mb-4 text-xs text-muted">Signed in as {user?.email}</p>
+
+          <form onSubmit={changePassword} className="space-y-3">
+            <Input
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+            />
+            <Input
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              helper="At least 8 characters. Other devices will need to sign in again."
+            />
+            <Input
+              label="Confirm new password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+
+            {passwordError && (
+              <p role="alert" className="rounded-lg border border-red/30 bg-red/10 px-3 py-2 text-xs text-red">
+                {passwordError}
+              </p>
+            )}
+            {passwordSuccess && (
+              <p role="status" className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
+                {passwordSuccess}
+              </p>
+            )}
+
+            <Button type="submit" size="sm" loading={passwordLoading}>
+              Update password
+            </Button>
+          </form>
         </section>
 
         {/* Language */}

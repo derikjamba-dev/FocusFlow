@@ -32,6 +32,7 @@ function makeReq(overrides: Record<string, unknown> = {}) {
 
 function makeRes() {
   const res: any = new EventEmitter();
+  res.locals = { userId: 'user-1' };
   res.statusCode = 200;
   res.headers = {};
   res.setHeader = (name: string, value: string) => {
@@ -82,6 +83,7 @@ describe('idempotency middleware', () => {
   it('replays a stored response without running the handler again', async () => {
     keyMock.findUnique.mockResolvedValue({
       key: 'offline-key-1234',
+      userId: 'user-1',
       method: 'POST',
       path: '/api/v1/tasks',
       statusCode: 201,
@@ -126,6 +128,7 @@ describe('idempotency middleware', () => {
   it('refuses to reuse a key for a different request', async () => {
     keyMock.findUnique.mockResolvedValue({
       key: 'offline-key-1234',
+      userId: 'user-1',
       method: 'POST',
       path: '/api/v1/tasks/other',
       statusCode: 201,
@@ -141,3 +144,4 @@ describe('idempotency middleware', () => {
     expect(res.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 });
+

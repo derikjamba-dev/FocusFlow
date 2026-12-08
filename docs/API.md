@@ -1,17 +1,16 @@
 # 📡 FocusFlow API Documentation
 
-> **Note:** FocusFlow currently runs in **single-user / local** mode. The
-> `auth`/`users` endpoints described below are **not implemented yet** — they
-> are a planned multi-user extension. All current `tasks`, `sessions` and
-> `stats` endpoints operate on a single shared dataset without authentication.
+> FocusFlow is **multi-user**: every task, project, focus session and statistic
+> belongs to exactly one account. All `/api/v1` endpoints below (except
+> `/auth/register` and `/auth/login`) require a Bearer token and only ever
+> return rows owned by the authenticated user.
 >
-> Implemented today: `/health`, `/health/ready`, `/metrics` (optional
-> `METRICS_TOKEN`), `/api/v1/tasks`, `/api/v1/sessions` (including
-> `/sessions/active`, `/sessions/:id/pause`, `/sessions/:id/resume`) and
-> `/api/v1/stats`.
+> Registration is invite-only. The **first** account claims the pre-existing
+> workspace (all rows created before auth existed) using
+> `AUTH_BOOTSTRAP_TOKEN`; later accounts need `AUTH_INVITE_CODE`.
 
 Base URL: `http://localhost:4000/api/v1` (development)  
-Production: `https://api.focusflow.com/api/v1`
+Production: `https://focusflow-api-6a4f.onrender.com/api/v1`
 
 ## Authentication
 
@@ -21,6 +20,10 @@ All protected endpoints require a JWT token in the Authorization header:
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ```
 
+Tokens expire after `JWT_EXPIRES_IN` (default `7d`). Changing the password
+increments the account's token version, invalidating every previously issued
+token.
+
 ---
 
 ## Authentication Endpoints
@@ -29,16 +32,21 @@ Authorization: Bearer YOUR_ACCESS_TOKEN
 
 **POST** `/auth/register`
 
-Create a new user account.
+Creates an account and returns a token. The first registration (while the
+legacy workspace is unclaimed) requires the bootstrap token; every later one
+requires the invite code.
 
 **Request Body:**
 ```json
 {
   "email": "user@example.com",
   "password": "SecurePassword123",
-  "name": "John Doe"
+  "name": "John Doe",
+  "accessCode": "bootstrap-or-invite-code"
 }
 ```
+
+`name` is optional, `password` must be 8–128 characters.
 
 **Response:** `201 Created`
 ```json
@@ -47,13 +55,15 @@ Create a new user account.
     "id": "clx123abc",
     "email": "user@example.com",
     "name": "John Doe",
-    "proStatus": false,
     "createdAt": "2024-03-20T10:00:00.000Z"
   },
-  "accessToken": "eyJhbGc...",
-  "refreshToken": "eyJhbGc..."
+  "token": "eyJhbGc...",
+  "expiresAt": "2024-03-27T10:00:00.000Z"
 }
 ```
+
+Errors: `403 Invalid access code` for a wrong code, `409` if the email is
+already registered, `503` when production has no code configured.
 
 ### Login
 
@@ -67,51 +77,43 @@ Create a new user account.
 }
 ```
 
-**Response:** `200 OK`
-```json
-{
-  "user": {
-    "id": "clx123abc",
-    "email": "user@example.com",
-    "name": "John Doe",
-    "proStatus": false
-  },
-  "accessToken": "eyJhbGc...",
-  "refreshToken": "eyJhbGc..."
-}
-```
+**Response:** `200 OK` — same shape as register (`user`, `token`,
+`expiresAt`). Wrong credentials return `401 Invalid email or password`.
 
-### Refresh Token
+### Current User
 
-**POST** `/auth/refresh`
-
-**Request Body:**
-```json
-{
-  "refreshToken": "eyJhbGc..."
-}
-```
-
-**Response:** `200 OK`
-```json
-{
-  "accessToken": "eyJhbGc...",
-  "refreshToken": "eyJhbGc..."
-}
-```
-
-### Logout
-
-**POST** `/auth/logout`
+**GET** `/auth/me`
 
 **Headers:** `Authorization: Bearer TOKEN`
 
 **Response:** `200 OK`
 ```json
 {
-  "message": "Logged out successfully"
+  "data": {
+    "id": "clx123abc",
+    "email": "user@example.com",
+    "name": "John Doe",
+    "createdAt": "2024-03-20T10:00:00.000Z"
+  }
 }
 ```
+
+### Change Password
+
+**POST** `/auth/change-password`
+
+**Headers:** `Authorization: Bearer TOKEN`
+
+**Request Body:**
+```json
+{
+  "currentPassword": "SecurePassword123",
+  "newPassword": "EvenBetterPassword456"
+}
+```
+
+**Response:** `200 OK` — a fresh token. All other devices are signed out
+because the token version changed.
 
 ---
 

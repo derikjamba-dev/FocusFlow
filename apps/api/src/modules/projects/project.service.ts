@@ -2,8 +2,9 @@ import { prisma } from '@/shared/database/prisma';
 import { ConflictError, NotFoundError } from '@/shared/utils/errors';
 
 export class ProjectService {
-  async list() {
+  async list(userId: string) {
     const projects = await prisma.project.findMany({
+      where: { userId },
       orderBy: { name: 'asc' },
       include: {
         _count: {
@@ -22,16 +23,20 @@ export class ProjectService {
     }));
   }
 
-  async create(data: { id?: string; name: string; color?: string }) {
+  async create(userId: string, data: { id?: string; name: string; color?: string }) {
     // Client-generated UUID: a replayed create returns the existing project.
     if (data.id) {
-      const byId = await prisma.project.findUnique({ where: { id: data.id } });
+      const byId = await prisma.project.findFirst({
+        where: { id: data.id, userId },
+      });
       if (byId) {
         return byId;
       }
     }
 
-    const existing = await prisma.project.findUnique({ where: { name: data.name } });
+    const existing = await prisma.project.findFirst({
+      where: { name: data.name, userId },
+    });
     if (existing) {
       throw new ConflictError('A project with this name already exists');
     }
@@ -39,20 +44,23 @@ export class ProjectService {
     return prisma.project.create({
       data: {
         id: data.id,
+        userId,
         name: data.name,
         color: data.color,
       },
     });
   }
 
-  async update(id: string, data: { name?: string; color?: string }) {
-    const project = await prisma.project.findUnique({ where: { id } });
+  async update(userId: string, id: string, data: { name?: string; color?: string }) {
+    const project = await prisma.project.findFirst({ where: { id, userId } });
     if (!project) {
       throw new NotFoundError('Project not found');
     }
 
     if (data.name && data.name !== project.name) {
-      const existing = await prisma.project.findUnique({ where: { name: data.name } });
+      const existing = await prisma.project.findFirst({
+        where: { name: data.name, userId },
+      });
       if (existing) {
         throw new ConflictError('A project with this name already exists');
       }
@@ -61,8 +69,8 @@ export class ProjectService {
     return prisma.project.update({ where: { id }, data });
   }
 
-  async delete(id: string) {
-    const project = await prisma.project.findUnique({ where: { id } });
+  async delete(userId: string, id: string) {
+    const project = await prisma.project.findFirst({ where: { id, userId } });
     if (!project) {
       throw new NotFoundError('Project not found');
     }

@@ -8,9 +8,11 @@ import { errorHandler } from '@/shared/middleware/error-handler';
 import { notFoundHandler } from '@/shared/middleware/not-found';
 import { metricsMiddleware } from '@/shared/utils/metrics';
 import { register } from '@/shared/utils/metrics';
+import { authenticate } from '@/shared/middleware/authenticate';
 import { idempotency } from '@/shared/middleware/idempotency';
 
 // Import routes
+import authRoutes from '@/modules/auth/auth.routes';
 import taskRoutes from '@/modules/tasks/task.routes';
 import sessionRoutes from '@/modules/sessions/session.routes';
 import statsRoutes from '@/modules/stats/stats.routes';
@@ -108,9 +110,6 @@ app.use(requestLogger);
 // ============================================
 app.use(metricsMiddleware);
 
-// Replay-safe mutations for the offline sync queue.
-app.use('/api/v1', idempotency);
-
 // ============================================
 // HEALTH CHECKS
 // ============================================
@@ -164,6 +163,14 @@ app.get('/metrics', async (req: Request, res: Response) => {
 // API ROUTES
 // ============================================
 const API_PREFIX = '/api/v1';
+
+// Public authentication endpoints (register/login).
+app.use(`${API_PREFIX}/auth`, authRoutes);
+
+// Everything below requires a valid Bearer token. Idempotency runs after
+// authentication so replayed offline mutations are scoped to the user.
+app.use(API_PREFIX, authenticate);
+app.use(API_PREFIX, idempotency);
 
 app.use(`${API_PREFIX}/tasks`, taskRoutes);
 app.use(`${API_PREFIX}/sessions`, sessionRoutes);

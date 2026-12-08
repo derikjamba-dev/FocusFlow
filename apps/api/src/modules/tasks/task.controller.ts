@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { taskService } from './task.service';
+import { currentUserId } from '@/shared/middleware/authenticate';
 
 export class TaskController {
   async getTasks(req: Request, res: Response) {
@@ -14,6 +15,7 @@ export class TaskController {
     } = req.query;
 
     const result: any = await taskService.getTasks({
+      userId: currentUserId(res),
       page: Number(page),
       limit: Math.min(Number(limit), 100),
       status: status as any,
@@ -36,7 +38,7 @@ export class TaskController {
   }
 
   async getNextTask(req: Request, res: Response) {
-    const task = await taskService.getNextTask();
+    const task = await taskService.getNextTask(currentUserId(res));
 
     res.json({
       data: task,
@@ -44,7 +46,7 @@ export class TaskController {
   }
 
   async getCompletedToday(req: Request, res: Response) {
-    const tasks = await taskService.getCompletedToday();
+    const tasks = await taskService.getCompletedToday(currentUserId(res));
 
     res.json({
       data: tasks,
@@ -52,7 +54,7 @@ export class TaskController {
   }
 
   async getOverdue(req: Request, res: Response) {
-    const tasks = await taskService.getOverdueTasks();
+    const tasks = await taskService.getOverdueTasks(currentUserId(res));
 
     res.json({
       data: tasks,
@@ -60,7 +62,7 @@ export class TaskController {
   }
 
   async getTask(req: Request, res: Response) {
-    const task = await taskService.getTaskById(req.params.id);
+    const task = await taskService.getTaskById(currentUserId(res), req.params.id);
 
     res.json({
       data: task,
@@ -68,7 +70,7 @@ export class TaskController {
   }
 
   async createTask(req: Request, res: Response) {
-    const task = await taskService.createTask(req.body);
+    const task = await taskService.createTask(currentUserId(res), req.body);
 
     res.status(201).json({
       message: 'Task created successfully',
@@ -77,7 +79,7 @@ export class TaskController {
   }
 
   async updateTask(req: Request, res: Response) {
-    const task = await taskService.updateTask(req.params.id, req.body);
+    const task = await taskService.updateTask(currentUserId(res), req.params.id, req.body);
 
     res.json({
       message: 'Task updated successfully',
@@ -86,7 +88,7 @@ export class TaskController {
   }
 
   async deleteTask(req: Request, res: Response) {
-    await taskService.deleteTask(req.params.id);
+    await taskService.deleteTask(currentUserId(res), req.params.id);
 
     res.json({
       message: 'Task deleted successfully',
@@ -94,7 +96,7 @@ export class TaskController {
   }
 
   async completeTask(req: Request, res: Response) {
-    const task = await taskService.completeTask(req.params.id);
+    const task = await taskService.completeTask(currentUserId(res), req.params.id);
 
     res.json({
       message: 'Task completed successfully',
@@ -103,7 +105,7 @@ export class TaskController {
   }
 
   async restoreTask(req: Request, res: Response) {
-    const task = await taskService.restoreTask(req.params.id);
+    const task = await taskService.restoreTask(currentUserId(res), req.params.id);
 
     res.json({
       message: 'Task restored successfully',
@@ -113,7 +115,7 @@ export class TaskController {
 
   async bulkTasks(req: Request, res: Response) {
     const { ids, action } = req.body;
-    const result = await taskService.bulkTasks(ids, action);
+    const result = await taskService.bulkTasks(currentUserId(res), ids, action);
 
     res.json({
       message: `${result.count} task(s) updated`,
@@ -122,10 +124,11 @@ export class TaskController {
   }
 
   async reorderTasks(req: Request, res: Response) {
-    await taskService.reorderTasks(req.body.ids);
+    await taskService.reorderTasks(currentUserId(res), req.body.ids);
 
     res.json({ message: 'Tasks reordered successfully' });
   }
 }
 
 export const taskController = new TaskController();
+

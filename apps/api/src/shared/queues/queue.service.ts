@@ -48,16 +48,21 @@ export function startWorkers(): void {
   analyticsWorker = new Worker(
     'analytics',
     async (job) => {
-      const { type } = job.data;
+      const { type, userId } = job.data;
       logger.info('Processing analytics job', { type });
+
+      if (!userId) {
+        logger.warn('Analytics job without userId skipped', { type });
+        return;
+      }
 
       switch (type) {
         case 'task-completed':
         case 'session-completed':
-          await statsService.invalidateCache();
+          await statsService.invalidateCache(userId);
           break;
         case 'update-streak':
-          await statsService.getStreak();
+          await statsService.getStreak(userId);
           break;
       }
 

@@ -9,7 +9,11 @@ import {
   startOfLocalDay,
 } from '@/shared/utils/date';
 
-const STATS_CACHE_PREFIX = 'stats:v3:';
+const STATS_CACHE_PREFIX = 'stats:v4:';
+
+function statsKey(userId: string, suffix: string) {
+  return `${STATS_CACHE_PREFIX}${userId}:${suffix}`;
+}
 
 type DayTotals = {
   tasksCompleted: number;
@@ -32,12 +36,12 @@ function emptyTotals(): DayTotals {
 }
 
 export class StatsService {
-  /** Invalidates every derived stats key (daily/weekly/monthly/streak). */
-  async invalidateCache(): Promise<void> {
-    await cacheService.invalidatePattern('stats:*');
+  /** Invalidates every derived stats key for one user. */
+  async invalidateCache(userId: string): Promise<void> {
+    await cacheService.invalidatePattern(`${STATS_CACHE_PREFIX}${userId}:*`);
   }
 
-  private async computeDayTotals(dateKey: string): Promise<DayTotals> {
+  private async computeDayTotals(userId: string, dateKey: string): Promise<DayTotals> {
     const day = dateFromLocalKey(dateKey);
     const start = startOfLocalDay(day);
     const end = endOfLocalDay(day);
@@ -45,6 +49,7 @@ export class StatsService {
     const [taskAgg, sessionAgg] = await Promise.all([
       prisma.task.aggregate({
         where: {
+          userId,
           status: 'COMPLETED',
           completedAt: { gte: start, lte: end },
         },
@@ -52,6 +57,7 @@ export class StatsService {
       }),
       prisma.focusSession.aggregate({
         where: {
+          userId,
           endedAt: { gte: start, lte: end },
         },
         _count: { _all: true },
@@ -70,34 +76,36 @@ export class StatsService {
    * Derive daily totals from the source-of-truth tables and refresh the
    * `daily_stats` row as a read cache (best effort).
    */
-  private async syncDailyStat(dateKey: string): Promise<DailyStatsResult> {
-    const totals = await this.computeDayTotals(dateKey);
+  private async syncDailyStat(userId: string, dateKey: string): Promise<DailyStatsResult> {
+    const totals = await this.computeDayTotals(userId, dateKey);
     const date = dbDateFromKey(dateKey);
 
-    const cached = await prisma.dailyStat.findUnique({ where: { date } });
+    const cached = await prisma.dailyStat.findUnique({
+      where: { userId_date: { userId, date } },
+    });
     const streakCount = cached?.streakCount ?? 0;
 
     // Materialize into DailyStat as a cache. This never drives the numbers
     // returned to clients; it only keeps the row available for inspection.
     const upserted = await prisma.dailyStat.upsert({
-      where: { date },
+      where: { userId_date: { userId, date } },
       update: totals,
-      create: { date, ...totals, streakCount },
+      create: { userId, date, ...totals, streakCount },
     });
 
     return { ...totals, date, streakCount, id: upserted.id };
   }
 
-  async getDailyStats(date?: string): Promise<DailyStatsResult> {
+  async getDailyStats(userId: string, date?: string): Promise<DailyStatsResult> {
     const dateKey = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localDateKey();
-    const cacheKey = `${STATS_CACHE_PREFIX}daily:${dateKey}`;
+    const cacheKey = statsKey(userId, `daily:${dateKey}`);
 
     const cached = await cacheService.get<DailyStatsResult>(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const totals = await this.syncDailyStat(dateKey);
+    const totals = await this.syncDailyStat(userId, dateKey);
     const result: DailyStatsResult = {
       id: totals.id,
       date: totals.date,
@@ -112,13 +120,14 @@ export class StatsService {
     return result;
   }
 
-  private async rangeTotals(startKey: string, endKeyExclusive: string) {
+  private async rangeTotals(userId: string, startKey: string, endKeyExclusive: string) {
     const start = dateFromLocalKey(startKey);
     const end = dateFromLocalKey(endKeyExclusive);
 
     const [completedTasks, sessions] = await Promise.all([
       prisma.task.findMany({
         where: {
+          userId,
           status: 'COMPLETED',
           completedAt: { gte: start, lt: end },
         },
@@ -126,6 +135,7 @@ export class StatsService {
       }),
       prisma.focusSession.findMany({
         where: {
+          userId,
           endedAt: { gte: start, lt: end },
         },
         select: { endedAt: true, duration: true },
@@ -169,8 +179,8 @@ export class StatsService {
    * streak is not shown as broken before today's first completion).
    * Best streak is the longest consecutive run ever recorded.
    */
-  async getStreak(): Promise<{ streak: number; bestStreak: number }> {
-    const cacheKey = `${STATS_CACHE_PREFIX}streak`;
+  async getStreak(userId: string): Promise<{ streak: number; bestStreak: number }> {
+    const cacheKey = statsKey(userId, 'streak');
     const cached = await cacheService.get<{ streak: number; bestStreak: number }>(cacheKey);
     if (cached && typeof cached === 'object' && typeof cached.streak === 'number') {
       return cached;
@@ -178,7 +188,7 @@ export class StatsService {
 
     // Source of truth: completed tasks.
     const rows = await prisma.task.findMany({
-      where: { status: 'COMPLETED', completedAt: { not: null } },
+      where: { userId, status: 'COMPLETED', completedAt: { not: null } },
       select: { completedAt: true },
       orderBy: { completedAt: 'asc' },
     });
@@ -223,9 +233,11 @@ export class StatsService {
     // never fail the request, because the streak is already derived above.
     try {
       const todayKey = localDateKey();
-      await this.syncDailyStat(todayKey);
+      await this.syncDailyStat(userId, todayKey);
       await prisma.dailyStat.update({
-        where: { date: dbDateFromKey(todayKey) },
+        where: {
+          userId_date: { userId, date: dbDateFromKey(todayKey) },
+        },
         data: { streakCount: streak },
       });
     } catch {
@@ -250,8 +262,8 @@ export class StatsService {
     });
   }
 
-  async getWeeklySummary() {
-    const cacheKey = `${STATS_CACHE_PREFIX}weekly`;
+  async getWeeklySummary(userId: string) {
+    const cacheKey = statsKey(userId, 'weekly');
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
@@ -262,7 +274,7 @@ export class StatsService {
     const startKey = localDateKey(start);
     const endExclusiveKey = localDateKey(addLocalDays(end, 1));
 
-    const byKey = await this.rangeTotals(startKey, endExclusiveKey);
+    const byKey = await this.rangeTotals(userId, startKey, endExclusiveKey);
 
     const days = this.buildDays(byKey, start, 7);
     const totalTasksCompleted = sum(days, 'tasksCompleted');
@@ -287,12 +299,12 @@ export class StatsService {
     return summary;
   }
 
-  async getMonthlySummary(year?: number, month?: number) {
+  async getMonthlySummary(userId: string, year?: number, month?: number) {
     const now = new Date();
     const targetYear = year || now.getFullYear();
     const targetMonth = month || now.getMonth() + 1;
 
-    const cacheKey = `${STATS_CACHE_PREFIX}monthly:${targetYear}-${targetMonth}`;
+    const cacheKey = statsKey(userId, `monthly:${targetYear}-${targetMonth}`);
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
@@ -307,10 +319,11 @@ export class StatsService {
     const numberOfDays = new Date(targetYear, targetMonth, 0).getDate();
 
     const [byKey, groupedPriorities] = await Promise.all([
-      this.rangeTotals(startKey, endKey),
+      this.rangeTotals(userId, startKey, endKey),
       prisma.task.groupBy({
         by: ['priority'],
         where: {
+          userId,
           status: 'COMPLETED',
           completedAt: {
             gte: startDate,
@@ -368,8 +381,8 @@ export class StatsService {
    * Higher-level insights: week-over-week comparison, focus split by task and
    * project, and the hours of the day with the most focused minutes.
    */
-  async getInsights() {
-    const cacheKey = `${STATS_CACHE_PREFIX}insights`;
+  async getInsights(userId: string) {
+    const cacheKey = statsKey(userId, 'insights');
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
@@ -381,10 +394,11 @@ export class StatsService {
     const endExclusive = addLocalDays(end, 1);
 
     const [thisWeekMap, previousWeekMap, sessions] = await Promise.all([
-      this.rangeTotals(localDateKey(thisStart), localDateKey(endExclusive)),
-      this.rangeTotals(localDateKey(previousStart), localDateKey(thisStart)),
+      this.rangeTotals(userId, localDateKey(thisStart), localDateKey(endExclusive)),
+      this.rangeTotals(userId, localDateKey(previousStart), localDateKey(thisStart)),
       prisma.focusSession.findMany({
         where: {
+          userId,
           endedAt: { gte: thisStart, lt: endExclusive },
         },
         select: {
@@ -468,8 +482,8 @@ export class StatsService {
   }
 
   /** CSV export of focus sessions, with optional ISO date bounds. */
-  async exportSessionsCsv(from?: string, to?: string) {
-    const where: any = { endedAt: { not: null } };
+  async exportSessionsCsv(userId: string, from?: string, to?: string) {
+    const where: any = { userId, endedAt: { not: null } };
     if (from || to) {
       where.endedAt = {};
       if (from) where.endedAt.gte = new Date(from);

@@ -9,7 +9,7 @@ jest.mock('@/shared/database/prisma', () => ({
     },
     task: {
       findFirst: jest.fn(),
-      update: jest.fn(),
+      updateMany: jest.fn(),
     },
     $transaction: jest.fn(),
   },
@@ -41,6 +41,7 @@ const service = new SessionService();
 function session(overrides: Record<string, any> = {}) {
   return {
     id: 'session-1',
+    userId: 'user-1',
     taskId: null,
     startedAt: new Date(),
     endedAt: null,
@@ -58,7 +59,7 @@ beforeEach(() => {
   db.focusSession.findUnique.mockResolvedValue(session());
   db.focusSession.update.mockResolvedValue({});
   db.focusSession.updateMany.mockResolvedValue({ count: 1 });
-  db.task.update.mockResolvedValue({});
+  db.task.updateMany.mockResolvedValue({ count: 1 });
   stats.invalidateCache.mockResolvedValue(undefined);
 });
 
@@ -66,7 +67,7 @@ describe('SessionService.startSession', () => {
   it('rejects a second session while a recent one is still open', async () => {
     db.focusSession.findFirst.mockResolvedValue(session());
 
-    await expect(service.startSession()).rejects.toThrow('An active session already exists');
+    await expect(service.startSession('user-1')).rejects.toThrow('An active session already exists');
     expect(db.focusSession.create).not.toHaveBeenCalled();
   });
 
@@ -76,7 +77,7 @@ describe('SessionService.startSession', () => {
       session({ startedAt: sevenHoursAgo, lastResumedAt: sevenHoursAgo }),
     );
 
-    const created = await service.startSession();
+    const created = await service.startSession('user-1');
 
     expect(db.focusSession.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -97,10 +98,10 @@ describe('SessionService.completeSession', () => {
     // Another request already closed it.
     db.focusSession.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(service.completeSession('session-1')).rejects.toThrow(
+    await expect(service.completeSession('user-1', 'session-1')).rejects.toThrow(
       'Session already completed',
     );
-    expect(db.task.update).not.toHaveBeenCalled();
+    expect(db.task.updateMany).not.toHaveBeenCalled();
     expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
 
@@ -114,19 +115,19 @@ describe('SessionService.completeSession', () => {
     );
     db.focusSession.findUnique.mockResolvedValue(session({ endedAt: new Date() }));
 
-    const result = await service.completeSession('session-1', true);
+    const result = await service.completeSession('user-1', 'session-1', true);
 
     const data = db.focusSession.updateMany.mock.calls[0][0].data;
     expect(db.focusSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'session-1', endedAt: null },
+        where: { id: 'session-1', userId: 'user-1', endedAt: null },
         data: expect.objectContaining({ completed: true }),
       }),
     );
     expect(data.duration).toBeGreaterThanOrEqual(100);
-    expect(db.task.update).toHaveBeenCalledWith(
+    expect(db.task.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'task-1' },
+        where: { id: 'task-1', userId: 'user-1' },
         data: { focusSessionsCount: { increment: 1 } },
       }),
     );
@@ -144,7 +145,7 @@ describe('SessionService pause/resume', () => {
       }),
     );
 
-    await service.pauseSession('session-1');
+    await service.pauseSession('user-1', 'session-1');
 
     const data = db.focusSession.updateMany.mock.calls[0][0].data;
     expect(data.accumulatedSeconds).toBeGreaterThanOrEqual(85);
@@ -156,12 +157,13 @@ describe('SessionService pause/resume', () => {
       session({ pausedAt: new Date(), accumulatedSeconds: 300 }),
     );
 
-    await service.resumeSession('session-1');
+    await service.resumeSession('user-1', 'session-1');
 
     expect(db.focusSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'session-1', endedAt: null, pausedAt: { not: null } },
+        where: { id: 'session-1', userId: 'user-1', endedAt: null, pausedAt: { not: null } },
       }),
     );
   });
 });
+

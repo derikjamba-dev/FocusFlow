@@ -1,12 +1,14 @@
 'use client';
 import { Sidebar } from '../../components/layouts/Sidebar';
 import { TimerEngine } from '../../components/features/timer/TimerEngine';
+import { AuthGate } from '../../components/auth/AuthGate';
 import { useAppStore } from '../../store/app-store';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { sidebarOpen, setSidebarOpen } = useAppStore();
 
   return (
+    <AuthGate>
     <div className="flex h-screen bg-bg overflow-hidden">
       <TimerEngine />
       <a
@@ -30,5 +32,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
     </div>
+    </AuthGate>
   );
 }

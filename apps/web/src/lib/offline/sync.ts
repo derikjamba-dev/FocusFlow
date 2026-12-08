@@ -19,8 +19,9 @@ let running: Promise<SyncResult> | null = null;
 function isPermanentFailure(error: any): boolean {
   const status = error?.response?.status as number | undefined;
   if (!status) return false;
-  // Transient: timeouts, rate limits, and our own "already in progress".
-  if (status === 408 || status === 429) return false;
+  // Transient: timeouts, rate limits, expired session (keep the queue for the
+  // next login) and our own "already in progress".
+  if (status === 401 || status === 408 || status === 429) return false;
   if (status === 409) {
     return error?.response?.data?.code !== 'IDEMPOTENCY_IN_PROGRESS';
   }

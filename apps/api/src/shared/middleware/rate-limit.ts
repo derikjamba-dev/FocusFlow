@@ -37,6 +37,13 @@ export const premiumRateLimit = createRateLimiter({
   keyPrefix: 'rl:premium:',
 });
 
+export const authRateLimit = createRateLimiter({
+  max: 15,
+  windowMs: 15 * 60 * 1000,
+  keyPrefix: 'rl:auth:',
+  message: 'Too many authentication attempts, please try again later.',
+});
+
 export const taskCreationLimit = createRateLimiter({
   max: 30,
   windowMs: 60 * 1000, // 1 minute

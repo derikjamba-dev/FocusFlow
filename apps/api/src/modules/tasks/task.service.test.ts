@@ -81,10 +81,10 @@ describe('TaskService.completeTask', () => {
     // A concurrent request already completed the task.
     db.task.updateMany.mockResolvedValue({ count: 0 });
 
-    await service.completeTask('task-1');
+    await service.completeTask('user-1', 'task-1');
 
     expect(db.task.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'task-1', status: 'ACTIVE' } }),
+      expect.objectContaining({ where: { id: 'task-1', userId: 'user-1', status: 'ACTIVE' } }),
     );
     expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
@@ -94,7 +94,7 @@ describe('TaskService.completeTask', () => {
       .mockResolvedValueOnce(task())
       .mockResolvedValueOnce(task({ status: 'COMPLETED' }));
 
-    await service.completeTask('task-1');
+    await service.completeTask('user-1', 'task-1');
 
     expect(stats.invalidateCache).toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe('TaskService.completeTask', () => {
   it('is a no-op for an already completed task', async () => {
     repo.findById.mockResolvedValue(task({ status: 'COMPLETED' }));
 
-    await service.completeTask('task-1');
+    await service.completeTask('user-1', 'task-1');
 
     expect(db.$transaction).not.toHaveBeenCalled();
     expect(stats.invalidateCache).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe('TaskService.updateTask', () => {
       .mockResolvedValueOnce(task())
       .mockResolvedValueOnce(task({ status: 'COMPLETED' }));
 
-    await service.updateTask('task-1', { status: 'COMPLETED' });
+    await service.updateTask('user-1', 'task-1', { status: 'COMPLETED' });
 
     const data = db.task.updateMany.mock.calls[0][0].data;
     expect(data.status).toBe('COMPLETED');
@@ -129,11 +129,11 @@ describe('TaskService.updateTask', () => {
       .mockResolvedValueOnce(task({ status: 'COMPLETED', completedAt }))
       .mockResolvedValueOnce(task());
 
-    await service.updateTask('task-1', { status: 'ACTIVE' });
+    await service.updateTask('user-1', 'task-1', { status: 'ACTIVE' });
 
     expect(db.task.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'task-1', status: 'COMPLETED' },
+        where: { id: 'task-1', userId: 'user-1', status: 'COMPLETED' },
         data: expect.objectContaining({ status: 'ACTIVE', completedAt: null }),
       }),
     );
@@ -145,10 +145,10 @@ describe('TaskService.updateTask', () => {
       .mockResolvedValueOnce(task())
       .mockResolvedValueOnce(task({ title: 'New title' }));
 
-    await service.updateTask('task-1', { title: 'New title' });
+    await service.updateTask('user-1', 'task-1', { title: 'New title' });
 
     expect(db.task.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'task-1' }, data: { title: 'New title' } }),
+      expect.objectContaining({ where: { id: 'task-1', userId: 'user-1' }, data: { title: 'New title' } }),
     );
     expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
@@ -158,10 +158,11 @@ describe('TaskService.getTasks', () => {
   it('falls back to createdAt for unknown sort fields', async () => {
     repo.findMany.mockResolvedValue({ tasks: [], total: 0, hasMore: false });
 
-    await service.getTasks({ page: 1, limit: 20, sortBy: 'DROP TABLE tasks' });
+    await service.getTasks({ userId: 'user-1', page: 1, limit: 20, sortBy: 'DROP TABLE tasks' });
 
     expect(repo.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ sortBy: 'createdAt' }),
     );
   });
 });
+

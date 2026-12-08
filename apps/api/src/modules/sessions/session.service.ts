@@ -4,6 +4,7 @@ import { statsService } from '@/modules/stats/stats.service';
 import { NotFoundError, BadRequestError, ConflictError } from '@/shared/utils/errors';
 
 interface GetSessionsOptions {
+  userId: string;
   page: number;
   limit: number;
   taskId?: string;
@@ -11,6 +12,7 @@ interface GetSessionsOptions {
 
 interface SessionLike {
   id: string;
+  userId: string;
   taskId: string | null;
   startedAt: Date;
   endedAt: Date | null;
@@ -70,20 +72,21 @@ export class SessionService {
       },
     });
 
-    await this.invalidateSessionsCache();
+    await this.invalidateSessionsCache(session.userId);
 
     return true;
   }
 
   async startSession(
+    userId: string,
     taskId?: string,
     options?: { id?: string; startedAt?: Date },
   ) {
     // Offline-started session replay: the client generated the ID, so an
     // already-created session is simply returned.
     if (options?.id) {
-      const existing = await prisma.focusSession.findUnique({
-        where: { id: options.id },
+      const existing = await prisma.focusSession.findFirst({
+        where: { id: options.id, userId },
         include: TASK_SELECT,
       });
       if (existing) {
@@ -93,7 +96,7 @@ export class SessionService {
 
     if (taskId) {
       const task = await prisma.task.findFirst({
-        where: { id: taskId },
+        where: { id: taskId, userId },
       });
 
       if (!task) {
@@ -106,7 +109,7 @@ export class SessionService {
     }
 
     const activeSession = await prisma.focusSession.findFirst({
-      where: { endedAt: null },
+      where: { endedAt: null, userId },
       orderBy: { startedAt: 'desc' },
     });
 
@@ -120,6 +123,7 @@ export class SessionService {
     const now = options?.startedAt ?? new Date();
     const session = await prisma.focusSession.create({
       data: {
+        userId,
         id: options?.id,
         taskId,
         startedAt: now,
@@ -129,14 +133,14 @@ export class SessionService {
       include: TASK_SELECT,
     });
 
-    await this.invalidateSessionsCache();
+    await this.invalidateSessionsCache(userId);
 
     return session;
   }
 
-  async getActiveSession() {
+  async getActiveSession(userId: string) {
     const activeSession = await prisma.focusSession.findFirst({
-      where: { endedAt: null },
+      where: { endedAt: null, userId },
       orderBy: { startedAt: 'desc' },
       include: TASK_SELECT,
     });
@@ -153,9 +157,9 @@ export class SessionService {
     return activeSession;
   }
 
-  async pauseSession(sessionId: string, pausedAt?: Date) {
+  async pauseSession(userId: string, sessionId: string, pausedAt?: Date) {
     const session = await prisma.focusSession.findFirst({
-      where: { id: sessionId },
+      where: { id: sessionId, userId },
     });
 
     if (!session) {
@@ -167,7 +171,7 @@ export class SessionService {
     }
 
     if (session.pausedAt) {
-      return this.getSessionById(sessionId);
+      return this.getSessionById(userId, sessionId);
     }
 
     const pauseTime = pausedAt ?? new Date();
@@ -177,7 +181,7 @@ export class SessionService {
     // count is 0 and we must not overwrite the stored accumulated time with a
     // stale value.
     await prisma.focusSession.updateMany({
-      where: { id: sessionId, endedAt: null, pausedAt: null },
+      where: { id: sessionId, userId, endedAt: null, pausedAt: null },
       data: {
         accumulatedSeconds,
         duration: accumulatedSeconds,
@@ -185,14 +189,14 @@ export class SessionService {
       },
     });
 
-    await this.invalidateSessionsCache();
+    await this.invalidateSessionsCache(userId);
 
-    return this.getSessionById(sessionId);
+    return this.getSessionById(userId, sessionId);
   }
 
-  async resumeSession(sessionId: string, resumedAt?: Date) {
+  async resumeSession(userId: string, sessionId: string, resumedAt?: Date) {
     const session = await prisma.focusSession.findFirst({
-      where: { id: sessionId },
+      where: { id: sessionId, userId },
     });
 
     if (!session) {
@@ -204,30 +208,31 @@ export class SessionService {
     }
 
     if (!session.pausedAt) {
-      return this.getSessionById(sessionId);
+      return this.getSessionById(userId, sessionId);
     }
 
     await prisma.focusSession.updateMany({
-      where: { id: sessionId, endedAt: null, pausedAt: { not: null } },
+      where: { id: sessionId, userId, endedAt: null, pausedAt: { not: null } },
       data: {
         pausedAt: null,
         lastResumedAt: resumedAt ?? new Date(),
       },
     });
 
-    await this.invalidateSessionsCache();
+    await this.invalidateSessionsCache(userId);
 
-    return this.getSessionById(sessionId);
+    return this.getSessionById(userId, sessionId);
   }
 
   async completeSession(
+    userId: string,
     sessionId: string,
     completed = true,
     note?: string,
     endedAtInput?: Date,
   ) {
     const session = await prisma.focusSession.findFirst({
-      where: { id: sessionId },
+      where: { id: sessionId, userId },
     });
 
     if (!session) {
@@ -246,7 +251,7 @@ export class SessionService {
     // therefore cannot both count the same session.
     const updatedSession = await prisma.$transaction(async (tx) => {
       const { count } = await tx.focusSession.updateMany({
-        where: { id: sessionId, endedAt: null },
+        where: { id: sessionId, userId, endedAt: null },
         data: {
           endedAt,
           duration,
@@ -261,16 +266,16 @@ export class SessionService {
       }
 
       if (session.taskId) {
-        await tx.task.update({
-          where: { id: session.taskId },
+        await tx.task.updateMany({
+          where: { id: session.taskId, userId },
           data: {
             focusSessionsCount: { increment: 1 },
           },
         });
       }
 
-      return tx.focusSession.findUnique({
-        where: { id: sessionId },
+      return tx.focusSession.findFirst({
+        where: { id: sessionId, userId },
         include: TASK_SELECT,
       });
     });
@@ -279,15 +284,15 @@ export class SessionService {
       throw new BadRequestError('Session already completed');
     }
 
-    await this.invalidateSessionsCache();
-    await statsService.invalidateCache();
+    await this.invalidateSessionsCache(userId);
+    await statsService.invalidateCache(userId);
 
     return updatedSession;
   }
 
-  async updateSessionNote(sessionId: string, note: string | null) {
+  async updateSessionNote(userId: string, sessionId: string, note: string | null) {
     const session = await prisma.focusSession.findFirst({
-      where: { id: sessionId },
+      where: { id: sessionId, userId },
       select: { id: true },
     });
 
@@ -295,27 +300,28 @@ export class SessionService {
       throw new NotFoundError('Session not found');
     }
 
-    await prisma.focusSession.update({
-      where: { id: sessionId },
+    await prisma.focusSession.updateMany({
+      where: { id: sessionId, userId },
       data: { note: note?.trim() ? note.trim() : null },
     });
 
-    await this.invalidateSessionsCache();
+    await this.invalidateSessionsCache(userId);
 
-    return this.getSessionById(sessionId);
+    return this.getSessionById(userId, sessionId);
   }
 
   async getSessions(options: GetSessionsOptions) {
-    const { page, limit, taskId } = options;
+    const { userId, page, limit, taskId } = options;
     const skip = (page - 1) * limit;
 
-    const cacheKey = `sessions:${JSON.stringify(options)}`;
+    const cacheKey = `sessions:${userId}:${JSON.stringify(options)}`;
     const cached = await cacheService.get<any>(cacheKey);
     if (cached) {
       return cached;
     }
 
     const where = {
+      userId,
       // Only finished sessions belong in the history list.
       endedAt: { not: null },
       ...(taskId && { taskId }),
@@ -348,9 +354,9 @@ export class SessionService {
     return result;
   }
 
-  async getSessionById(sessionId: string) {
+  async getSessionById(userId: string, sessionId: string) {
     const session = await prisma.focusSession.findFirst({
-      where: { id: sessionId },
+      where: { id: sessionId, userId },
       include: {
         task: {
           select: {
@@ -370,7 +376,9 @@ export class SessionService {
     return session;
   }
 
-  private async invalidateSessionsCache() {
-    await cacheService.invalidatePattern('sessions:*');
+  private async invalidateSessionsCache(userId: string) {
+    await cacheService.invalidatePattern(`sessions:${userId}:*`);
   }
 }
+
+

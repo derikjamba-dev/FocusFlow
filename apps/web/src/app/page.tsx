@@ -10,10 +10,16 @@ export default function Home() {
         </p>
         <div className="flex gap-4 justify-center">
           <a
-            href="/dashboard"
+            href="/register"
             className="px-6 py-3 bg-accent text-bg font-mono font-semibold rounded-lg"
           >
             Get Started
+          </a>
+          <a
+            href="/login"
+            className="px-6 py-3 border border-border text-text font-mono font-semibold rounded-lg"
+          >
+            Sign in
           </a>
         </div>
       </div>

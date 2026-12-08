@@ -43,12 +43,23 @@ export async function idempotency(
   }
 
   const requestFingerprint = fingerprint(req);
+  const userId = res.locals.userId as string | undefined;
+
+  if (!userId) {
+    return res.status(401).json({
+      error: 'Authentication required',
+      code: 'UNAUTHORIZED',
+    });
+  }
 
   try {
     const existing = await prisma.idempotencyKey.findUnique({ where: { key } });
 
     if (existing && existing.expiresAt > new Date()) {
-      if (`${existing.method} ${existing.path}` !== requestFingerprint) {
+      if (
+        existing.userId !== userId ||
+        `${existing.method} ${existing.path}` !== requestFingerprint
+      ) {
         return res.status(409).json({
           error: 'Idempotency-Key was reused for a different request',
           code: 'IDEMPOTENCY_KEY_REUSED',
@@ -99,6 +110,7 @@ export async function idempotency(
       .create({
         data: {
           key,
+          userId,
           method: req.method,
           path: req.originalUrl.split('?')[0],
           statusCode: res.statusCode,

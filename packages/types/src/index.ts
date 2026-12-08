@@ -5,6 +5,53 @@ import { z } from 'zod';
 export const identifierSchema = z.string().min(1).max(64);
 
 // ============================================
+// AUTH
+// ============================================
+
+const emailSchema = z.string().trim().toLowerCase().email().max(254);
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128);
+
+export const registerBodySchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  email: emailSchema,
+  password: passwordSchema,
+  /** Bootstrap token for the first account, invite code afterwards. */
+  accessCode: z.string().min(1).max(200),
+});
+
+export const loginBodySchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});
+
+export const changePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: passwordSchema,
+});
+
+export const userSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const authResponseSchema = z.object({
+  user: userSchema,
+  token: z.string(),
+  expiresAt: z.string(),
+});
+
+export type AuthUser = z.infer<typeof userSchema>;
+export type RegisterInput = z.infer<typeof registerBodySchema>;
+export type LoginInput = z.infer<typeof loginBodySchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordBodySchema>;
+export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+// ============================================
 // PRIMITIVES
 // ============================================
 
@@ -345,6 +392,12 @@ export type Insights = z.infer<typeof insightsSchema>;
 // REQUEST WRAPPERS (body / params / query)
 // ============================================
 
+export const registerRequestSchema = z.object({ body: registerBodySchema });
+export const loginRequestSchema = z.object({ body: loginBodySchema });
+export const changePasswordRequestSchema = z.object({
+  body: changePasswordBodySchema,
+});
+
 export const idParamsSchema = z.object({ id: identifierSchema });
 
 export const createTaskRequestSchema = z.object({ body: createTaskBodySchema });
@@ -363,8 +416,7 @@ export const updateProjectRequestSchema = z.object({
   body: updateProjectBodySchema,
 });
 
-export const startSessionRequestSchema = z.object({ body: startSessionBodySchema });
-export const pauseSessionRequestSchema = z.object({
+export const startSessionRequestSchema = z.object({ body: startSessionBodySchema });export const pauseSessionRequestSchema = z.object({
   params: idParamsSchema,
   body: pauseSessionBodySchema,
 });

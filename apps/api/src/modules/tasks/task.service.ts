@@ -18,7 +18,8 @@ export class TaskService {
     const normalized: GetTasksOptions = {
       ...options,
       sortBy: normalizeSortBy(options.sortBy),
-    };    const cacheKey = `tasks:${JSON.stringify(normalized)}`;
+    };
+    const cacheKey = `tasks:${options.userId}:list:${JSON.stringify(normalized)}`;
 
     const cached = await cacheService.get(cacheKey);
     if (cached) {
@@ -32,15 +33,15 @@ export class TaskService {
     return result;
   }
 
-  async getNextTask() {
-    const cacheKey = 'tasks:next';
+  async getNextTask(userId: string) {
+    const cacheKey = `tasks:${userId}:next`;
 
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const task = await taskRepository.findNextTask();
+    const task = await taskRepository.findNextTask(userId);
 
     if (task) {
       await cacheService.set(cacheKey, task, 300);
@@ -49,8 +50,8 @@ export class TaskService {
     return task;
   }
 
-  async getTaskById(id: string) {
-    const task = await taskRepository.findById(id);
+  async getTaskById(userId: string, id: string) {
+    const task = await taskRepository.findById(userId, id);
 
     if (!task) {
       throw new NotFoundError('Task not found');
@@ -59,28 +60,60 @@ export class TaskService {
     return task;
   }
 
-  async createTask(data: {
-    id?: string;
-    title: string;
-    description?: string;
-    dueDate?: string;
-    priority?: Priority;
-    tags?: string[];
-    projectId?: string;
-    parentId?: string;
-    recurrence?: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
-  }) {
+  /** Ensures linked projects/parents belong to the same user. */
+  private async assertOwnedRelations(
+    userId: string,
+    data: { projectId?: string | null; parentId?: string | null },
+  ) {
+    if (data.projectId) {
+      const project = await prisma.project.findFirst({
+        where: { id: data.projectId, userId },
+        select: { id: true },
+      });
+      if (!project) {
+        throw new NotFoundError('Project not found');
+      }
+    }
+
+    if (data.parentId) {
+      const parent = await prisma.task.findFirst({
+        where: { id: data.parentId, userId },
+        select: { id: true },
+      });
+      if (!parent) {
+        throw new NotFoundError('Parent task not found');
+      }
+    }
+  }
+
+  async createTask(
+    userId: string,
+    data: {
+      id?: string;
+      title: string;
+      description?: string;
+      dueDate?: string;
+      priority?: Priority;
+      tags?: string[];
+      projectId?: string;
+      parentId?: string;
+      recurrence?: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+    },
+  ) {
+    await this.assertOwnedRelations(userId, data);
+
     // Offline-created tasks arrive with a client-generated UUID. If a previous
     // attempt reached the server but its response was lost, replaying the
     // request must not fail with a unique-constraint error.
     if (data.id) {
-      const existing = await taskRepository.findById(data.id);
+      const existing = await taskRepository.findById(userId, data.id);
       if (existing) {
         return existing;
       }
     }
 
     const task = await taskRepository.create({
+      userId,
       id: data.id,
       title: data.title,
       description: data.description,
@@ -92,15 +125,17 @@ export class TaskService {
       recurrence: data.recurrence,
     });
 
-    await this.invalidateCaches();
+    await this.invalidateCaches(userId);
 
     taskCreated.inc({ priority: task.priority });
 
     return task;
   }
 
-  async updateTask(id: string, data: any) {
-    const existing = await this.getTaskById(id);
+  async updateTask(userId: string, id: string, data: any) {
+    const existing = await this.getTaskById(userId, id);
+
+    await this.assertOwnedRelations(userId, data);
 
     // `status` transitions are handled separately so the statistics update
     // happens inside the same transaction (and only once, even under
@@ -127,7 +162,7 @@ export class TaskService {
     await prisma.$transaction(async (tx) => {
       if (becameCompleted) {
         const { count } = await tx.task.updateMany({
-          where: { id, status: { not: 'COMPLETED' } },
+          where: { id, userId, status: { not: 'COMPLETED' } },
           data: { ...update, status: 'COMPLETED', completedAt: new Date() },
         });
 
@@ -136,49 +171,49 @@ export class TaskService {
         } else {
           // A concurrent request already completed it; still persist the
           // non-status fields the client sent.
-          await tx.task.updateMany({ where: { id }, data: update });
+          await tx.task.updateMany({ where: { id, userId }, data: update });
         }
         return;
       }
 
       if (becameActive) {
         const { count } = await tx.task.updateMany({
-          where: { id, status: 'COMPLETED' },
+          where: { id, userId, status: 'COMPLETED' },
           data: { ...update, status: 'ACTIVE', completedAt: null },
         });
 
         if (count > 0) {
           statsChange = 'uncompleted';
         } else {
-          await tx.task.updateMany({ where: { id }, data: update });
+          await tx.task.updateMany({ where: { id, userId }, data: update });
         }
         return;
       }
 
-      await tx.task.updateMany({ where: { id }, data: update });
+      await tx.task.updateMany({ where: { id, userId }, data: update });
     });
 
     if (statsChange === 'completed') {
       taskCompleted.inc();
     }
     if (statsChange) {
-      await statsService.invalidateCache();
+      await statsService.invalidateCache(userId);
     }
-    await this.invalidateCaches();
+    await this.invalidateCaches(userId);
 
-    return this.getTaskById(id);
+    return this.getTaskById(userId, id);
   }
 
-  async deleteTask(id: string) {
-    await this.getTaskById(id);
+  async deleteTask(userId: string, id: string) {
+    await this.getTaskById(userId, id);
 
-    await taskRepository.delete(id);
+    await taskRepository.delete(userId, id);
 
-    await this.invalidateCaches();
+    await this.invalidateCaches(userId);
   }
 
-  async completeTask(id: string) {
-    const task = await this.getTaskById(id);
+  async completeTask(userId: string, id: string) {
+    const task = await this.getTaskById(userId, id);
 
     if (task.status === 'COMPLETED') {
       return task;
@@ -188,7 +223,7 @@ export class TaskService {
     // actually flips ACTIVE -> COMPLETED invalidates the derived stats cache.
     const completed = await prisma.$transaction(async (tx) => {
       const { count } = await tx.task.updateMany({
-        where: { id, status: 'ACTIVE' },
+        where: { id, userId, status: 'ACTIVE' },
         data: { status: 'COMPLETED', completedAt: new Date() },
       });
 
@@ -197,48 +232,52 @@ export class TaskService {
 
     if (completed) {
       taskCompleted.inc();
-      await statsService.invalidateCache();
+      await statsService.invalidateCache(userId);
       await this.spawnNextRecurrence(task);
     }
 
-    await this.invalidateCaches();
+    await this.invalidateCaches(userId);
 
-    return this.getTaskById(id);
+    return this.getTaskById(userId, id);
   }
 
-  async restoreTask(id: string) {
-    await this.getTaskById(id);
-    await taskRepository.restore(id);
-    await this.invalidateCaches();
-    return this.getTaskById(id);
+  async restoreTask(userId: string, id: string) {
+    await this.getTaskById(userId, id);
+    await taskRepository.restore(userId, id);
+    await this.invalidateCaches(userId);
+    return this.getTaskById(userId, id);
   }
 
-  async bulkTasks(ids: string[], action: 'COMPLETE' | 'DELETE' | 'RESTORE') {
-    const result = await taskRepository.bulk(ids, action);
+  async bulkTasks(
+    userId: string,
+    ids: string[],
+    action: 'COMPLETE' | 'DELETE' | 'RESTORE',
+  ) {
+    const result = await taskRepository.bulk(userId, ids, action);
 
     if (action === 'COMPLETE' && result.count > 0) {
       taskCompleted.inc(result.count);
-      await statsService.invalidateCache();
+      await statsService.invalidateCache(userId);
       const completed = await prisma.task.findMany({
-        where: { id: { in: ids }, status: 'COMPLETED' },
+        where: { id: { in: ids }, userId, status: 'COMPLETED' },
       });
       await Promise.all(completed.map((task) => this.spawnNextRecurrence(task)));
     }
     if (action === 'RESTORE') {
-      await statsService.invalidateCache();
+      await statsService.invalidateCache(userId);
     }
 
-    await this.invalidateCaches();
+    await this.invalidateCaches(userId);
     return result;
   }
 
-  async reorderTasks(ids: string[]) {
-    await taskRepository.reorder(ids);
-    await this.invalidateCaches();
+  async reorderTasks(userId: string, ids: string[]) {
+    await taskRepository.reorder(userId, ids);
+    await this.invalidateCaches(userId);
   }
 
   /** Creates the next occurrence of a recurring task after completion. */
-  private async spawnNextRecurrence(task: { recurrence: string; dueDate: Date | null; title: string; description: string | null; priority: Priority; tags: string[]; projectId: string | null; parentId: string | null; }) {
+  private async spawnNextRecurrence(task: { userId: string; recurrence: string; dueDate: Date | null; title: string; description: string | null; priority: Priority; tags: string[]; projectId: string | null; parentId: string | null; }) {
     if (!task.recurrence || task.recurrence === 'NONE' || !task.dueDate) {
       return;
     }
@@ -253,6 +292,7 @@ export class TaskService {
     }
 
     await taskRepository.create({
+      userId: task.userId,
       title: task.title,
       description: task.description ?? undefined,
       dueDate: next,
@@ -264,27 +304,27 @@ export class TaskService {
     });
   }
 
-  async getCompletedToday() {
-    const cacheKey = 'tasks:completed-today';
+  async getCompletedToday(userId: string) {
+    const cacheKey = `tasks:${userId}:completed-today`;
 
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const tasks = await taskRepository.getCompletedToday();
+    const tasks = await taskRepository.getCompletedToday(userId);
 
     await cacheService.set(cacheKey, tasks, 300);
 
     return tasks;
   }
 
-  async getOverdueTasks() {
-    return taskRepository.getOverdue();
+  async getOverdueTasks(userId: string) {
+    return taskRepository.getOverdue(userId);
   }
 
-  private async invalidateCaches() {
-    await cacheService.invalidatePattern('tasks:*');
+  private async invalidateCaches(userId: string) {
+    await cacheService.invalidatePattern(`tasks:${userId}:*`);
   }
 }
 

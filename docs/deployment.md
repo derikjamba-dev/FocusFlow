@@ -114,9 +114,15 @@ DATABASE_REPLICA_URL=postgresql://focusflow:PASSWORD@focusflow-replica.xxxxx.rds
 # Redis (use ElastiCache endpoint)
 REDIS_URL=redis://focusflow-prod.xxxxx.cache.amazonaws.com:6379
 
-# JWT Secrets (GENERATE NEW SECURE KEYS!)
+# JWT (GENERATE A NEW SECURE KEY, MIN. 16 CHARS!)
 JWT_SECRET=$(openssl rand -base64 32)
-REFRESH_TOKEN_SECRET=$(openssl rand -base64 32)
+JWT_EXPIRES_IN=7d
+BCRYPT_ROUNDS=12
+
+# Invite-only registration. The first account claims the legacy workspace with
+# the bootstrap token; later accounts use the invite code.
+AUTH_BOOTSTRAP_TOKEN=$(openssl rand -base64 24)
+AUTH_INVITE_CODE=$(openssl rand -base64 24)
 
 # API
 NODE_ENV=production

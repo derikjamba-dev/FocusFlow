@@ -1,7 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../../store/app-store';
+import { useAuthStore } from '../../store/auth-store';
+import { queryCacheKey } from '../../app/providers';
 import { cn } from '../../lib/utils';
 import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, ZapIcon, SettingsIcon, ClockIcon } from '../ui/Icons';
 import { TimerMiniPlayer } from '../features/timer/TimerMiniPlayer';
@@ -20,6 +23,25 @@ export function Sidebar() {
   const pathname = usePathname();
   const { sidebarOpen, setSidebarOpen } = useAppStore();
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const clearAuth = useAuthStore((state) => state.clear);
+
+  const signOut = () => {
+    const cacheKey = queryCacheKey(user?.id);
+    clearAuth();
+    queryClient.clear();
+    const app = useAppStore.getState();
+    app.setActiveSession(null);
+    app.setSelectedTask(null);
+    app.clearTimer();
+    try {
+      window.localStorage.removeItem(cacheKey);
+    } catch {
+      // Storage may be unavailable (private mode); navigation still works.
+    }
+    window.location.assign('/login');
+  };
 
   return (
     <>
@@ -65,6 +87,28 @@ export function Sidebar() {
             );
           })}
         </nav>
+
+        <div className="border-t border-border p-3">
+          <div className="flex items-center gap-2.5 rounded-lg px-2 py-2">
+            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+              {(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-text">
+                {user?.name || 'Account'}
+              </p>
+              <p className="truncate text-[10px] text-muted">{user?.email}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={signOut}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted transition-colors hover:bg-card hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
+            <span aria-hidden>↪</span>
+            Sign out
+          </button>
+        </div>
       </aside>
     </>
   );

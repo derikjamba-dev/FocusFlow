@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { StatsService } from './stats.service';
+import { currentUserId } from '@/shared/middleware/authenticate';
 
 const statsService = new StatsService();
 
@@ -9,6 +10,7 @@ export class StatsController {
       const { date } = req.query;
 
       const stats = await statsService.getDailyStats(
+        currentUserId(res),
         date as string | undefined
       );
 
@@ -20,7 +22,7 @@ export class StatsController {
 
   async getStreak(req: Request, res: Response, next: NextFunction) {
     try {
-      const streak = await statsService.getStreak();
+      const streak = await statsService.getStreak(currentUserId(res));
 
       res.json(streak);
     } catch (error) {
@@ -30,7 +32,7 @@ export class StatsController {
 
   async getWeeklySummary(req: Request, res: Response, next: NextFunction) {
     try {
-      const summary = await statsService.getWeeklySummary();
+      const summary = await statsService.getWeeklySummary(currentUserId(res));
 
       res.json(summary);
     } catch (error) {
@@ -43,6 +45,7 @@ export class StatsController {
       const { year, month } = req.query;
 
       const summary = await statsService.getMonthlySummary(
+        currentUserId(res),
         year ? Number(year) : undefined,
         month ? Number(month) : undefined
       );
@@ -55,7 +58,7 @@ export class StatsController {
 
   async getInsights(_req: Request, res: Response, next: NextFunction) {
     try {
-      const insights = await statsService.getInsights();
+      const insights = await statsService.getInsights(currentUserId(res));
       res.json(insights);
     } catch (error) {
       next(error);
@@ -66,6 +69,7 @@ export class StatsController {
     try {
       const { from, to } = req.query;
       const csv = await statsService.exportSessionsCsv(
+        currentUserId(res),
         from as string | undefined,
         to as string | undefined,
       );
@@ -81,3 +85,4 @@ export class StatsController {
     }
   }
 }
+

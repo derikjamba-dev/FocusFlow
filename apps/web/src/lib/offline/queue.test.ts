@@ -5,6 +5,7 @@ import {
   isOnline,
   markAttempt,
   newId,
+  offlineQueueStorageKey,
   readQueue,
   removeQueued,
 } from './queue';
@@ -38,7 +39,7 @@ describe('offline queue', () => {
   });
 
   it('ignores corrupt storage instead of crashing', () => {
-    storage.setItem('focusflow-offline-queue:v1', '{not json');
+    storage.setItem(offlineQueueStorageKey(), '{not json');
     expect(readQueue()).toEqual([]);
   });
 
@@ -69,3 +70,4 @@ describe('offline queue', () => {
     expect(isOnline()).toBe(false);
   });
 });
+

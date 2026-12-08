@@ -24,8 +24,16 @@ export interface QueueSeed {
   label: string;
 }
 
-const STORAGE_KEY = 'focusflow-offline-queue:v1';
+import { getOfflineUserId } from './identity';
+
+const STORAGE_KEY = 'focusflow-offline-queue:v2';
 const CHANGE_EVENT = 'focusflow:offline-queue-changed';
+
+/** Queues are per user so switching accounts never replays someone else's data. */
+export function offlineQueueStorageKey(): string {
+  const userId = getOfflineUserId();
+  return userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY;
+}
 
 function canUseStorage() {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
@@ -52,7 +60,7 @@ export function isOnline(): boolean {
 export function readQueue(): QueuedRequest[] {
   if (!canUseStorage()) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(offlineQueueStorageKey());
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as QueuedRequest[]) : [];
@@ -63,7 +71,7 @@ export function readQueue(): QueuedRequest[] {
 
 function writeQueue(queue: QueuedRequest[]) {
   if (!canUseStorage()) return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+  window.localStorage.setItem(offlineQueueStorageKey(), JSON.stringify(queue));
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: queue }));
 }
 
@@ -84,6 +92,39 @@ export function removeQueued(id: string) {
 
 export function clearQueue() {
   writeQueue([]);
+}
+
+/**
+ * Moves mutations queued before authentication existed (or while signed out)
+ * into the current user's queue, so a first login after the upgrade does not
+ * silently drop offline edits.
+ */
+export function adoptAnonymousQueue() {
+  if (!canUseStorage() || !getOfflineUserId()) return;
+  const targetKey = offlineQueueStorageKey();
+  const target = readQueue();
+  const legacyKeys = ['focusflow-offline-queue:v1', STORAGE_KEY];
+
+  for (const key of legacyKeys) {
+    if (key === targetKey) continue;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        window.localStorage.removeItem(key);
+        continue;
+      }
+      const known = new Set(target.map((entry) => entry.id));
+      const moved = (parsed as QueuedRequest[]).filter((entry) => !known.has(entry.id));
+      target.push(...moved);
+      window.localStorage.removeItem(key);
+    } catch {
+      // Ignore corrupt legacy queues.
+    }
+  }
+
+  writeQueue(target);
 }
 
 export function markAttempt(id: string) {
@@ -108,7 +149,7 @@ export function subscribeQueue(listener: (queue: QueuedRequest[]) => void) {
 
   const onCustom = () => listener(readQueue());
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener(readQueue());
+    if (event.key === offlineQueueStorageKey()) listener(readQueue());
   };
 
   window.addEventListener(CHANGE_EVENT, onCustom);
@@ -118,3 +159,4 @@ export function subscribeQueue(listener: (queue: QueuedRequest[]) => void) {
     window.removeEventListener('storage', onStorage);
   };
 }
+

@@ -3,6 +3,7 @@ import { Priority, TaskStatus } from '@prisma/client';
 import { startOfLocalDay } from '@/shared/utils/date';
 
 export interface GetTasksOptions {
+  userId: string;
   page: number;
   limit: number;
   status?: TaskStatus;
@@ -24,7 +25,7 @@ export const TASK_SORT_FIELDS = [
 ] as const;
 
 export class TaskRepository {
-  async findNextTask() {
+  async findNextTask(userId: string) {
     const today = startOfLocalDay();
 
     // NOTE: column identifiers must be quoted, otherwise Postgres lowercases
@@ -32,7 +33,8 @@ export class TaskRepository {
     // timestamp, so compare against a Date, not a string.
     const task = await prisma.$queryRaw<any[]>`
       SELECT * FROM "tasks"
-      WHERE "status" = 'ACTIVE'
+      WHERE "userId" = ${userId}
+      AND "status" = 'ACTIVE'
       AND "parentId" IS NULL
       ORDER BY
         CASE
@@ -56,10 +58,10 @@ export class TaskRepository {
   }
 
   async findMany(options: GetTasksOptions) {
-    const { page, limit, status, priority, projectId, search, sortBy = 'createdAt' } = options;
+    const { userId, page, limit, status, priority, projectId, search, sortBy = 'createdAt' } = options;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { userId };
     // Soft-deleted tasks must never leak into "All" (or any) listing.
     if (status) {
       where.status = status;
@@ -108,9 +110,9 @@ export class TaskRepository {
     };
   }
 
-  async findById(id: string) {
+  async findById(userId: string, id: string) {
     return prisma.task.findFirst({
-      where: { id },
+      where: { id, userId },
       include: {
         project: { select: { id: true, name: true, color: true } },
         subtasks: {
@@ -123,6 +125,7 @@ export class TaskRepository {
   }
 
   async create(data: {
+    userId: string;
     id?: string;
     title: string;
     description?: string;
@@ -141,60 +144,64 @@ export class TaskRepository {
     });
   }
 
-  async update(id: string, data: any) {
+  async update(userId: string, id: string, data: any) {
     return prisma.task.updateMany({
-      where: { id },
+      where: { id, userId },
       data,
     });
   }
 
-  async delete(id: string) {
+  async delete(userId: string, id: string) {
     return prisma.task.updateMany({
-      where: { id },
+      where: { id, userId },
       data: { status: 'DELETED' },
     });
   }
 
-  async restore(id: string) {
+  async restore(userId: string, id: string) {
     return prisma.task.updateMany({
-      where: { id, status: 'DELETED' },
+      where: { id, userId, status: 'DELETED' },
       data: { status: 'ACTIVE', completedAt: null },
     });
   }
 
-  async bulk(ids: string[], action: 'COMPLETE' | 'DELETE' | 'RESTORE') {
+  async bulk(
+    userId: string,
+    ids: string[],
+    action: 'COMPLETE' | 'DELETE' | 'RESTORE',
+  ) {
     if (action === 'COMPLETE') {
       return prisma.task.updateMany({
-        where: { id: { in: ids }, status: 'ACTIVE' },
+        where: { id: { in: ids }, userId, status: 'ACTIVE' },
         data: { status: 'COMPLETED', completedAt: new Date() },
       });
     }
     if (action === 'DELETE') {
       return prisma.task.updateMany({
-        where: { id: { in: ids }, status: { not: 'DELETED' } },
+        where: { id: { in: ids }, userId, status: { not: 'DELETED' } },
         data: { status: 'DELETED' },
       });
     }
     return prisma.task.updateMany({
-      where: { id: { in: ids }, status: 'DELETED' },
+      where: { id: { in: ids }, userId, status: 'DELETED' },
       data: { status: 'ACTIVE', completedAt: null },
     });
   }
 
-  async reorder(ids: string[]) {
+  async reorder(userId: string, ids: string[]) {
     await prisma.$transaction(
       ids.map((id, index) =>
         prisma.task.updateMany({
-          where: { id },
+          where: { id, userId },
           data: { sortOrder: index },
         }),
       ),
     );
   }
 
-  async complete(id: string) {
+  async complete(userId: string, id: string) {
     return prisma.task.updateMany({
-      where: { id, status: 'ACTIVE' },
+      where: { id, userId, status: 'ACTIVE' },
       data: {
         status: 'COMPLETED',
         completedAt: new Date(),
@@ -202,20 +209,21 @@ export class TaskRepository {
     });
   }
 
-  async incrementSessionCount(id: string) {
-    return prisma.task.update({
-      where: { id },
+  async incrementSessionCount(userId: string, id: string) {
+    return prisma.task.updateMany({
+      where: { id, userId },
       data: {
         focusSessionsCount: { increment: 1 },
       },
     });
   }
 
-  async getCompletedToday() {
+  async getCompletedToday(userId: string) {
     const today = startOfLocalDay();
 
     return prisma.task.findMany({
       where: {
+        userId,
         status: 'COMPLETED',
         completedAt: {
           gte: today,
@@ -225,11 +233,12 @@ export class TaskRepository {
     });
   }
 
-  async getOverdue() {
+  async getOverdue(userId: string) {
     const today = startOfLocalDay();
 
     return prisma.task.findMany({
       where: {
+        userId,
         status: 'ACTIVE',
         dueDate: {
           lt: today,

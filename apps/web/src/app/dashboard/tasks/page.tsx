@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   useTasks,
+  useCreateTask,
   useCompleteTask,
   useDeleteTask,
   useRestoreTask,
@@ -55,6 +56,7 @@ export default function TasksPage() {
   });
 
   const completeTask = useCompleteTask();
+  const createTask = useCreateTask();
   const deleteTask = useDeleteTask();
   const restoreTask = useRestoreTask();
   const bulkTasks = useBulkTasks();
@@ -189,6 +191,9 @@ export default function TasksPage() {
                 onToggleSelect={toggleSelect}
                 onComplete={(id) => completeTask.mutate(id)}
                 onDelete={handleDelete}
+                onAddSubtask={(parentId, title) =>
+                  createTask.mutate({ title, parentId })
+                }
               />
             ))}
           </div>

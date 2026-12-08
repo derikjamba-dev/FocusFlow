@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { Badge } from '../../ui/Badge';
 import { priorityLabel, formatRelative } from '../../../lib/utils';
 import type { Task } from '../../../lib/api/tasks';
@@ -7,6 +8,7 @@ interface TaskRowProps {
   task: Task;
   onComplete: (id: string) => void;
   onDelete?: (id: string) => void;
+  onAddSubtask?: (parentId: string, title: string) => void;
   compact?: boolean;
   selectable?: boolean;
   selected?: boolean;
@@ -17,11 +19,14 @@ export function TaskRow({
   task,
   onComplete,
   onDelete,
+  onAddSubtask,
   compact,
   selectable,
   selected,
   onToggleSelect,
 }: TaskRowProps) {
+  const [subtaskOpen, setSubtaskOpen] = useState(false);
+  const [subtaskTitle, setSubtaskTitle] = useState('');
   const done = task.status === 'COMPLETED';
   const overdue = !done && task.dueDate && new Date(task.dueDate) < new Date();
 
@@ -88,6 +93,58 @@ export function TaskRow({
             <span className="text-[10px] text-muted">↻ {task.recurrence.toLowerCase()}</span>
           )}
         </div>
+
+        {subtasks.length > 0 && (
+          <ul className="mt-1.5 space-y-0.5">
+            {subtasks.map((subtask) => (
+              <li key={subtask.id} className="flex items-center gap-1.5 text-[11px]">
+                <span className={subtask.status === 'COMPLETED' ? 'text-accent' : 'text-muted'}>
+                  {subtask.status === 'COMPLETED' ? '✓' : '○'}
+                </span>
+                <span className={subtask.status === 'COMPLETED' ? 'text-muted line-through' : 'text-muted'}>
+                  {subtask.title}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {onAddSubtask && !done && (
+          subtaskOpen ? (
+            <form
+              className="mt-1.5 flex items-center gap-1.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const title = subtaskTitle.trim();
+                if (!title) return;
+                onAddSubtask(task.id, title);
+                setSubtaskTitle('');
+                setSubtaskOpen(false);
+              }}
+            >
+              <input
+                autoFocus
+                value={subtaskTitle}
+                onChange={(event) => setSubtaskTitle(event.target.value)}
+                onBlur={() => { if (!subtaskTitle.trim()) setSubtaskOpen(false); }}
+                maxLength={200}
+                placeholder="Subtask title"
+                className="flex-1 rounded border border-border bg-bg px-2 py-1 text-[11px] text-text outline-none focus:border-accent/60"
+              />
+              <button type="submit" className="text-[11px] font-medium text-accent hover:underline">
+                Add
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSubtaskOpen(true)}
+              className="mt-1 text-[10px] text-muted hover:text-accent"
+            >
+              + Subtask
+            </button>
+          )
+        )}
       </div>
 
       {/* Meta */}

@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '../../store/app-store';
 import { cn } from '../../lib/utils';
-import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, ZapIcon, SettingsIcon } from '../ui/Icons';
+import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, ZapIcon, SettingsIcon, ClockIcon } from '../ui/Icons';
 import { TimerMiniPlayer } from '../features/timer/TimerMiniPlayer';
 import { useTranslation } from '../../lib/i18n';
 
 const NAV = [
   { href: '/dashboard',            key: 'nav.dashboard',  icon: LayoutDashboardIcon },
   { href: '/dashboard/tasks',      key: 'nav.tasks',      icon: ListTodoIcon },
+  { href: '/dashboard/agenda',     key: 'nav.agenda',     icon: ClockIcon },
   { href: '/dashboard/sessions',   key: 'nav.sessions',   icon: TimerIcon },
   { href: '/dashboard/analytics',  key: 'nav.analytics',  icon: BarChartIcon },
   { href: '/dashboard/settings',   key: 'nav.settings',   icon: SettingsIcon },

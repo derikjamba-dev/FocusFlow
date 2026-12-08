@@ -33,6 +33,7 @@ export class TaskRepository {
     const task = await prisma.$queryRaw<any[]>`
       SELECT * FROM "tasks"
       WHERE "status" = 'ACTIVE'
+      AND "parentId" IS NULL
       ORDER BY
         CASE
           WHEN "dueDate" IS NOT NULL AND "dueDate" < ${today} THEN 0
@@ -67,6 +68,8 @@ export class TaskRepository {
     }
     if (priority) where.priority = priority;
     if (projectId) where.projectId = projectId;
+    // Subtasks are shown inside their parent, not as top-level rows.
+    where.parentId = null;
     if (search) {
       where.OR = [
         { title: { contains: search, mode: 'insensitive' } },

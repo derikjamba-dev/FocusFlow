@@ -105,7 +105,6 @@ export class TaskService {
         });
 
         if (count > 0) {
-          await statsService.recordTaskCompleted(new Date(), tx);
           statsChange = 'completed';
         } else {
           // A concurrent request already completed it; still persist the
@@ -122,10 +121,6 @@ export class TaskService {
         });
 
         if (count > 0) {
-          await statsService.recordTaskUncompleted(
-            existing.completedAt ?? new Date(),
-            tx,
-          );
           statsChange = 'uncompleted';
         } else {
           await tx.task.updateMany({ where: { id }, data: update });
@@ -163,20 +158,14 @@ export class TaskService {
     }
 
     // The conditional update makes this idempotent: only the request that
-    // actually flips ACTIVE -> COMPLETED records statistics, and both writes
-    // commit atomically.
+    // actually flips ACTIVE -> COMPLETED invalidates the derived stats cache.
     const completed = await prisma.$transaction(async (tx) => {
       const { count } = await tx.task.updateMany({
         where: { id, status: 'ACTIVE' },
         data: { status: 'COMPLETED', completedAt: new Date() },
       });
 
-      if (count === 0) {
-        return false;
-      }
-
-      await statsService.recordTaskCompleted(new Date(), tx);
-      return true;
+      return count > 0;
     });
 
     if (completed) {

@@ -246,8 +246,6 @@ export class SessionService {
         });
       }
 
-      await statsService.recordSessionCompleted(duration, endedAt, tx);
-
       return tx.focusSession.findUnique({
         where: { id: sessionId },
         include: TASK_SELECT,

@@ -34,8 +34,6 @@ jest.mock('@/shared/utils/metrics', () => ({
 
 jest.mock('@/modules/stats/stats.service', () => ({
   statsService: {
-    recordTaskCompleted: jest.fn(),
-    recordTaskUncompleted: jest.fn(),
     invalidateCache: jest.fn(),
   },
 }));
@@ -73,12 +71,10 @@ beforeEach(() => {
   cache.set.mockResolvedValue(undefined);
   cache.invalidatePattern.mockResolvedValue(undefined);
   stats.invalidateCache.mockResolvedValue(undefined);
-  stats.recordTaskCompleted.mockResolvedValue(undefined);
-  stats.recordTaskUncompleted.mockResolvedValue(undefined);
 });
 
 describe('TaskService.completeTask', () => {
-  it('only records statistics when the conditional update wins', async () => {
+  it('only invalidates stats when the conditional update wins', async () => {
     repo.findById
       .mockResolvedValueOnce(task())
       .mockResolvedValueOnce(task({ status: 'COMPLETED' }));
@@ -90,18 +86,16 @@ describe('TaskService.completeTask', () => {
     expect(db.task.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'task-1', status: 'ACTIVE' } }),
     );
-    expect(stats.recordTaskCompleted).not.toHaveBeenCalled();
     expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
 
-  it('records statistics inside the same transaction when it wins', async () => {
+  it('invalidates the stats cache when it wins', async () => {
     repo.findById
       .mockResolvedValueOnce(task())
       .mockResolvedValueOnce(task({ status: 'COMPLETED' }));
 
     await service.completeTask('task-1');
 
-    expect(stats.recordTaskCompleted).toHaveBeenCalledWith(expect.any(Date), db);
     expect(stats.invalidateCache).toHaveBeenCalled();
   });
 
@@ -111,7 +105,7 @@ describe('TaskService.completeTask', () => {
     await service.completeTask('task-1');
 
     expect(db.$transaction).not.toHaveBeenCalled();
-    expect(stats.recordTaskCompleted).not.toHaveBeenCalled();
+    expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
 });
 
@@ -126,10 +120,10 @@ describe('TaskService.updateTask', () => {
     const data = db.task.updateMany.mock.calls[0][0].data;
     expect(data.status).toBe('COMPLETED');
     expect(data.completedAt).toBeInstanceOf(Date);
-    expect(stats.recordTaskCompleted).toHaveBeenCalledWith(expect.any(Date), db);
+    expect(stats.invalidateCache).toHaveBeenCalled();
   });
 
-  it('reverts stats using the original completion date when reopening', async () => {
+  it('reopens a completed task and invalidates stats', async () => {
     const completedAt = new Date('2026-12-01T10:00:00.000Z');
     repo.findById
       .mockResolvedValueOnce(task({ status: 'COMPLETED', completedAt }))
@@ -143,7 +137,7 @@ describe('TaskService.updateTask', () => {
         data: expect.objectContaining({ status: 'ACTIVE', completedAt: null }),
       }),
     );
-    expect(stats.recordTaskUncompleted).toHaveBeenCalledWith(completedAt, db);
+    expect(stats.invalidateCache).toHaveBeenCalled();
   });
 
   it('persists non-status fields without touching stats', async () => {
@@ -156,7 +150,7 @@ describe('TaskService.updateTask', () => {
     expect(db.task.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'task-1' }, data: { title: 'New title' } }),
     );
-    expect(stats.recordTaskCompleted).not.toHaveBeenCalled();
+    expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
 });
 

@@ -48,16 +48,12 @@ export function startWorkers(): void {
   analyticsWorker = new Worker(
     'analytics',
     async (job) => {
-      const { type, data } = job.data;
+      const { type } = job.data;
       logger.info('Processing analytics job', { type });
 
       switch (type) {
         case 'task-completed':
-          await statsService.recordTaskCompleted();
-          await statsService.invalidateCache();
-          break;
         case 'session-completed':
-          await statsService.recordSessionCompleted(data.duration);
           await statsService.invalidateCache();
           break;
         case 'update-streak':

@@ -21,9 +21,9 @@ packages/
   excluded. At most one open session exists (enforced by a partial unique
   index), and orphans older than `SESSION_MAX_HOURS` (default 6h) are
   auto-closed.
-- `modules/stats` — derived daily/weekly/monthly summaries from `daily_stats`.
-  `DailyStat` is a materialized cache, not the source of truth; it is updated
-  transactionally when a task is completed or a session ends.
+- `modules/stats` — derives daily/weekly/monthly summaries on read from
+  `tasks` (`completedAt`) and `focus_sessions` (`endedAt`). `DailyStat` is a
+  materialized cache refreshed from those tables, not the source of truth.
 
 All "day" calculations use **local time** (`shared/utils/date.ts`), never UTC
 day boundaries, so streaks and analytics do not break around midnight.

@@ -25,7 +25,6 @@ jest.mock('@/shared/services/cache.service', () => ({
 
 jest.mock('@/modules/stats/stats.service', () => ({
   statsService: {
-    recordSessionCompleted: jest.fn(),
     invalidateCache: jest.fn(),
   },
 }));
@@ -60,7 +59,6 @@ beforeEach(() => {
   db.focusSession.update.mockResolvedValue({});
   db.focusSession.updateMany.mockResolvedValue({ count: 1 });
   db.task.update.mockResolvedValue({});
-  stats.recordSessionCompleted.mockResolvedValue(undefined);
   stats.invalidateCache.mockResolvedValue(undefined);
 });
 
@@ -103,7 +101,7 @@ describe('SessionService.completeSession', () => {
       'Session already completed',
     );
     expect(db.task.update).not.toHaveBeenCalled();
-    expect(stats.recordSessionCompleted).not.toHaveBeenCalled();
+    expect(stats.invalidateCache).not.toHaveBeenCalled();
   });
 
   it('closes the session, updates the task and records stats atomically', async () => {
@@ -131,11 +129,6 @@ describe('SessionService.completeSession', () => {
         where: { id: 'task-1' },
         data: { focusSessionsCount: { increment: 1 } },
       }),
-    );
-    expect(stats.recordSessionCompleted).toHaveBeenCalledWith(
-      expect.any(Number),
-      expect.any(Date),
-      db,
     );
     expect(stats.invalidateCache).toHaveBeenCalled();
     expect(result).not.toBeNull();

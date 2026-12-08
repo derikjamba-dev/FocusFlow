@@ -1,13 +1,19 @@
 jest.mock('@/shared/database/prisma', () => ({
   prisma: {
-    dailyStat: {
+    task: {
+      aggregate: jest.fn(),
       findMany: jest.fn(),
+      groupBy: jest.fn(),
+    },
+    focusSession: {
+      aggregate: jest.fn(),
+      findMany: jest.fn(),
+    },
+    dailyStat: {
+      findUnique: jest.fn(),
       upsert: jest.fn(),
       update: jest.fn(),
-      updateMany: jest.fn(),
-    },
-    task: {
-      groupBy: jest.fn(),
+      create: jest.fn(),
     },
   },
 }));
@@ -23,20 +29,19 @@ jest.mock('@/shared/services/cache.service', () => ({
 import { prisma } from '@/shared/database/prisma';
 import { cacheService } from '@/shared/services/cache.service';
 import { statsService } from './stats.service';
-import { addLocalDays, dbDateFromKey, localDateKey, startOfLocalDay } from '@/shared/utils/date';
+import {
+  addLocalDays,
+  localDateKey,
+  startOfLocalDay,
+} from '@/shared/utils/date';
 
 const db = prisma as any;
 const cache = cacheService as any;
 
-function dbRow(day: Date, values: Partial<Record<string, number>> = {}) {
-  return {
-    id: localDateKey(day),
-    date: dbDateFromKey(localDateKey(day)),
-    tasksCompleted: values.tasksCompleted ?? 0,
-    focusSessions: values.focusSessions ?? 0,
-    focusMinutes: values.focusMinutes ?? 0,
-    streakCount: values.streakCount ?? 0,
-  };
+function completedAt(day: Date, hour = 12) {
+  const d = new Date(day);
+  d.setHours(hour, 0, 0, 0);
+  return d;
 }
 
 beforeEach(() => {
@@ -44,16 +49,65 @@ beforeEach(() => {
   cache.get.mockResolvedValue(null);
   cache.set.mockResolvedValue(undefined);
   cache.invalidatePattern.mockResolvedValue(undefined);
-  db.dailyStat.upsert.mockResolvedValue({});
+
+  db.task.findMany.mockResolvedValue([]);
+  db.focusSession.findMany.mockResolvedValue([]);
+  db.task.groupBy.mockResolvedValue([]);
+  db.task.aggregate.mockResolvedValue({ _count: { _all: 0 } });
+  db.focusSession.aggregate.mockResolvedValue({
+    _count: { _all: 0 },
+    _sum: { duration: 0 },
+  });
+  db.dailyStat.findUnique.mockResolvedValue(null);
+  db.dailyStat.upsert.mockResolvedValue({ id: 'stat-1' });
   db.dailyStat.update.mockResolvedValue({});
-  db.dailyStat.updateMany.mockResolvedValue({ count: 0 });
+  db.dailyStat.create.mockResolvedValue({});
+});
+
+describe('StatsService daily stats', () => {
+  it('derives totals from tasks and focus sessions', async () => {
+    db.task.aggregate.mockResolvedValue({ _count: { _all: 2 } });
+    db.focusSession.aggregate.mockResolvedValue({
+      _count: { _all: 3 },
+      _sum: { duration: 5400 },
+    });
+    db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 4 });
+
+    const result = await statsService.getDailyStats('2026-12-08');
+
+    expect(result).toEqual({
+      id: 'stat-1',
+      date: new Date('2026-12-08T00:00:00.000Z'),
+      tasksCompleted: 2,
+      focusSessions: 3,
+      focusMinutes: 90,
+      streakCount: 4,
+    });
+    expect(db.dailyStat.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { date: new Date('2026-12-08T00:00:00.000Z') },
+        update: { tasksCompleted: 2, focusSessions: 3, focusMinutes: 90 },
+      }),
+    );
+  });
+
+  it('uses today when the date parameter is invalid', async () => {
+    const result = (await statsService.getDailyStats('not-a-date')) as any;
+
+    expect(localDateKey(new Date(result.date))).toBe(localDateKey());
+  });
 });
 
 describe('StatsService weekly summary contract', () => {
   it('returns days, totals and the backwards-compatible dailyBreakdown', async () => {
     const today = startOfLocalDay();
-    db.dailyStat.findMany.mockResolvedValue([
-      dbRow(today, { tasksCompleted: 2, focusSessions: 3, focusMinutes: 90 }),
+    db.task.findMany.mockResolvedValue([
+      { completedAt: completedAt(today) },
+      { completedAt: completedAt(addLocalDays(today, -1)) },
+    ]);
+    db.focusSession.findMany.mockResolvedValue([
+      { endedAt: completedAt(today), duration: 5400 },
+      { endedAt: completedAt(addLocalDays(today, -2)), duration: 1800 },
     ]);
 
     const summary = (await statsService.getWeeklySummary()) as any;
@@ -61,91 +115,91 @@ describe('StatsService weekly summary contract', () => {
     expect(summary.days).toHaveLength(7);
     expect(summary.days.at(-1)).toMatchObject({
       date: localDateKey(today),
-      tasksCompleted: 2,
-      focusSessions: 3,
+      tasksCompleted: 1,
+      focusSessions: 1,
       focusMinutes: 90,
     });
+    expect(summary.days.at(-2)).toMatchObject({
+      date: localDateKey(addLocalDays(today, -1)),
+      tasksCompleted: 1,
+    });
     expect(summary.totalTasksCompleted).toBe(2);
-    expect(summary.totalFocusSessions).toBe(3);
-    expect(summary.totalSessions).toBe(3);
-    expect(summary.totalFocusMinutes).toBe(90);
+    expect(summary.totalFocusSessions).toBe(2);
+    expect(summary.totalSessions).toBe(2);
+    expect(summary.totalFocusMinutes).toBe(120);
     expect(summary.dailyBreakdown).toEqual(summary.days);
   });
 
   it('caches the derived summary', async () => {
-    db.dailyStat.findMany.mockResolvedValue([]);
-
     await statsService.getWeeklySummary();
 
-    expect(cache.set).toHaveBeenCalledWith('stats:v2:weekly', expect.any(Object), 300);
+    expect(cache.set).toHaveBeenCalledWith('stats:v3:weekly', expect.any(Object), 300);
   });
 });
 
 describe('StatsService monthly summary contract', () => {
   it('includes priorityBreakdown and totalSessions', async () => {
-    db.dailyStat.findMany.mockResolvedValue([]);
+    db.task.findMany.mockResolvedValue([
+      { completedAt: new Date(2026, 11, 2, 10, 0, 0) },
+      { completedAt: new Date(2026, 11, 2, 18, 0, 0) },
+    ]);
     db.task.groupBy.mockResolvedValue([
-      { priority: 'HIGH', _count: { _all: 4 } },
+      { priority: 'HIGH', _count: { _all: 2 } },
       { priority: 'LOW', _count: { _all: 1 } },
     ]);
 
     const summary = (await statsService.getMonthlySummary(2026, 12)) as any;
 
     expect(summary.totalSessions).toBe(0);
-    expect(summary.priorityBreakdown).toEqual({ LOW: 1, MEDIUM: 0, HIGH: 4 });
+    expect(summary.totalTasksCompleted).toBe(2);
+    expect(summary.priorityBreakdown).toEqual({ LOW: 1, MEDIUM: 0, HIGH: 2 });
     expect(summary.days).toHaveLength(31);
+    expect(summary.days[1]).toMatchObject({ date: '2026-12-02', tasksCompleted: 2 });
   });
 });
 
 describe('StatsService streak', () => {
-  it('computes current and best streak from daily rows', async () => {
+  it('computes current and best streak from completed tasks', async () => {
     const today = startOfLocalDay();
-    db.dailyStat.findMany.mockResolvedValue([
-      dbRow(addLocalDays(today, -5), { tasksCompleted: 1 }),
-      dbRow(addLocalDays(today, -2), { tasksCompleted: 1 }),
-      dbRow(addLocalDays(today, -1), { tasksCompleted: 1 }),
-      dbRow(today, { tasksCompleted: 1 }),
+    db.task.findMany.mockResolvedValue([
+      { completedAt: completedAt(addLocalDays(today, -5)) },
+      { completedAt: completedAt(addLocalDays(today, -2)) },
+      { completedAt: completedAt(addLocalDays(today, -1)) },
+      { completedAt: completedAt(today) },
     ]);
+    db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 0 });
 
     const result = await statsService.getStreak();
 
     expect(result).toEqual({ streak: 3, bestStreak: 3 });
-    expect(db.dailyStat.updateMany).toHaveBeenCalled();
+    expect(db.dailyStat.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { streakCount: 3 } }),
+    );
   });
 
   it('does not break the streak when today has no completion yet', async () => {
     const today = startOfLocalDay();
-    db.dailyStat.findMany.mockResolvedValue([
-      dbRow(addLocalDays(today, -2), { tasksCompleted: 1 }),
-      dbRow(addLocalDays(today, -1), { tasksCompleted: 1 }),
+    db.task.findMany.mockResolvedValue([
+      { completedAt: completedAt(addLocalDays(today, -2)) },
+      { completedAt: completedAt(addLocalDays(today, -1)) },
     ]);
+    db.dailyStat.findUnique.mockResolvedValue({ id: 'stat-1', streakCount: 0 });
 
     const result = await statsService.getStreak();
 
     expect(result.streak).toBe(2);
   });
-});
 
-describe('StatsService record helpers', () => {
-  it('uses the provided transaction client and leaves cache invalidation to the caller', async () => {
-    const tx = {
-      dailyStat: {
-        upsert: jest.fn().mockResolvedValue({}),
-        findUnique: jest.fn(),
-        update: jest.fn(),
-      },
-    };
+  it('materializes today row when it does not exist yet', async () => {
+    db.task.findMany.mockResolvedValue([]);
 
-    await statsService.recordSessionCompleted(150, new Date(), tx as any);
+    await statsService.getStreak();
 
-    expect(tx.dailyStat.upsert).toHaveBeenCalledWith(
+    expect(db.dailyStat.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        update: {
-          focusSessions: { increment: 1 },
-          focusMinutes: { increment: 2 },
-        },
+        create: expect.objectContaining({ streakCount: 0 }),
       }),
     );
-    expect(cache.invalidatePattern).not.toHaveBeenCalled();
+    expect(db.dailyStat.update).toHaveBeenCalled();
   });
 });

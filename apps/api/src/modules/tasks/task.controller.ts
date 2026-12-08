@@ -3,13 +3,23 @@ import { taskService } from './task.service';
 
 export class TaskController {
   async getTasks(req: Request, res: Response) {
-    const { page = 1, limit = 20, status, priority, sortBy = 'createdAt' } = req.query;
+    const {
+      page = 1,
+      limit = 20,
+      status,
+      priority,
+      projectId,
+      search,
+      sortBy = 'createdAt',
+    } = req.query;
 
     const result: any = await taskService.getTasks({
       page: Number(page),
       limit: Math.min(Number(limit), 100),
       status: status as any,
       priority: priority as any,
+      projectId: projectId as string | undefined,
+      search: search as string | undefined,
       sortBy: sortBy as string,
     });
 
@@ -90,6 +100,31 @@ export class TaskController {
       message: 'Task completed successfully',
       data: task,
     });
+  }
+
+  async restoreTask(req: Request, res: Response) {
+    const task = await taskService.restoreTask(req.params.id);
+
+    res.json({
+      message: 'Task restored successfully',
+      data: task,
+    });
+  }
+
+  async bulkTasks(req: Request, res: Response) {
+    const { ids, action } = req.body;
+    const result = await taskService.bulkTasks(ids, action);
+
+    res.json({
+      message: `${result.count} task(s) updated`,
+      count: result.count,
+    });
+  }
+
+  async reorderTasks(req: Request, res: Response) {
+    await taskService.reorderTasks(req.body.ids);
+
+    res.json({ message: 'Tasks reordered successfully' });
   }
 }
 

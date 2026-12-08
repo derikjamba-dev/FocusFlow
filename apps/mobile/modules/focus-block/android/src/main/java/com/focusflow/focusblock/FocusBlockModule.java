@@ -4,7 +4,14 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.provider.Settings;
+import android.util.Base64;
+
+import java.io.ByteArrayOutputStream;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -127,8 +134,7 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
-  public void getInstalledApps(Promise promise) {
-    try {
+  public void getInstalledApps(Promise promise) {    try {
       PackageManager pm = reactContext.getPackageManager();
       Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
       launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -145,11 +151,37 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
         WritableMap map = Arguments.createMap();
         map.putString("packageName", packageName);
         map.putString("label", label);
+        String icon = iconToBase64(info.loadIcon(pm));
+        if (icon != null) {
+          map.putString("icon", icon);
+        }
         result.pushMap(map);
       }
       promise.resolve(result);
     } catch (Exception e) {
       promise.reject("GET_APPS_ERROR", "Falha ao listar aplicações", e);
+    }
+  }
+
+  /** Loads an app icon as a small PNG data-URL, or null when unavailable. */
+  private String iconToBase64(Drawable drawable) {
+    try {
+      int size = 96;
+      Bitmap bitmap;
+      if (drawable instanceof BitmapDrawable) {
+        bitmap = Bitmap.createScaledBitmap(((BitmapDrawable) drawable).getBitmap(), size, size, true);
+      } else {
+        bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        drawable.setBounds(0, 0, size, size);
+        drawable.draw(canvas);
+      }
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      bitmap.compress(Bitmap.CompressFormat.PNG, 80, out);
+      return "data:image/png;base64,"
+          + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    } catch (Exception e) {
+      return null;
     }
   }
 }

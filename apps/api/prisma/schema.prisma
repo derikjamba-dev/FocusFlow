@@ -14,6 +14,7 @@ datasource db {
 model Task {
   id                  String     @id @default(cuid())
   title               String
+  description         String?
   dueDate             DateTime?
   priority            Priority   @default(MEDIUM)
   status              TaskStatus @default(ACTIVE)
@@ -22,16 +23,43 @@ model Task {
   completedAt         DateTime?
   focusSessionsCount  Int        @default(0)
 
+  // Organisation
+  tags                String[]   @default([])
+  sortOrder           Int        @default(0)
+  recurrence          Recurrence @default(NONE)
+  projectId           String?
+  parentId            String?
+
   // Relationships
   sessions            FocusSession[]
+  project             Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  parent              Task?      @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks            Task[]     @relation("Subtasks")
 
   @@index([status])
   @@index([dueDate])
   @@index([priority])
   @@index([completedAt])
   @@index([createdAt])
+  @@index([projectId])
+  @@index([parentId])
   @@index([status, priority, dueDate, createdAt], name: "next_task_idx")
   @@map("tasks")
+}
+
+// ============================================
+// PROJECT MODEL
+// ============================================
+model Project {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("#7c6af7")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tasks     Task[]
+
+  @@map("projects")
 }
 
 // ============================================
@@ -44,6 +72,7 @@ model FocusSession {
   endedAt    DateTime?
   duration   Int       // in seconds of actual focus time
   completed  Boolean   @default(false)
+  note       String?
 
   // Pause/resume support: `startedAt` is the original start, `lastResumedAt`
   // is the last resume and `accumulatedSeconds` is the focus time banked
@@ -90,4 +119,11 @@ enum TaskStatus {
   ACTIVE
   COMPLETED
   DELETED
+}
+
+enum Recurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
 }

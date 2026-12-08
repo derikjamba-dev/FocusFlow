@@ -5,6 +5,7 @@ import { SessionController } from './session.controller';
 import {
   startSessionSchema,
   completeSessionSchema,
+  updateSessionSchema,
   sessionIdSchema,
   sessionQuerySchema,
 } from './session.validators';
@@ -45,6 +46,13 @@ router.post(
   apiRateLimit,
   validateRequest(completeSessionSchema),
   controller.completeSession.bind(controller)
+);
+
+router.patch(
+  '/:id',
+  apiRateLimit,
+  validateRequest(updateSessionSchema),
+  controller.updateSession.bind(controller)
 );
 
 router.get(

@@ -4,6 +4,7 @@ import type {
   SessionListResponse,
   SessionQueryInput,
   StartSessionInput,
+  UpdateSessionInput,
 } from '@focusflow/types';
 import { apiClient } from './client';
 
@@ -13,6 +14,7 @@ export type {
   SessionListResponse,
   SessionQueryInput,
   StartSessionInput,
+  UpdateSessionInput,
 };
 
 export const sessionsApi = {
@@ -46,6 +48,10 @@ export const sessionsApi = {
     const res = await apiClient.post<FocusSession>(`/sessions/${id}/complete`, {
       completed,
     } satisfies CompleteSessionInput);
+    return res.data;
+  },
+  update: async (id: string, data: UpdateSessionInput): Promise<FocusSession> => {
+    const res = await apiClient.patch<FocusSession>(`/sessions/${id}`, data);
     return res.data;
   },
 };

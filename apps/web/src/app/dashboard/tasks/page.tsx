@@ -1,6 +1,13 @@
 'use client';
-import { useState } from 'react';
-import { useTasks, useCompleteTask, useDeleteTask } from '../../../lib/hooks/use-tasks';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useTasks,
+  useCompleteTask,
+  useDeleteTask,
+  useRestoreTask,
+  useBulkTasks,
+  useProjects,
+} from '../../../lib/hooks/use-tasks';
 import { TaskRow } from '../../../components/features/tasks/TaskRow';
 import { TaskModal } from '../../../components/features/tasks/TaskModal';
 import { Button } from '../../../components/ui/Button';
@@ -15,27 +22,75 @@ const FILTERS = [
   { label: 'High',     status: undefined, priority: 'HIGH' },
 ];
 
+const LIMIT = 25;
+
 export default function TasksPage() {
   const [filterIdx, setFilterIdx] = useState(0);
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [lastDeleted, setLastDeleted] = useState<string | null>(null);
+
+  // Debounce the search box so typing does not fire a request per keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
 
   const filter = FILTERS[filterIdx];
   const { data, isLoading } = useTasks({
     status: filter.status,
     priority: (filter as any).priority,
+    projectId: projectId || undefined,
+    search: search || undefined,
     page,
-    limit: 25,
+    limit: LIMIT,
     sortBy: 'createdAt',
   });
 
   const completeTask = useCompleteTask();
   const deleteTask = useDeleteTask();
+  const restoreTask = useRestoreTask();
+  const bulkTasks = useBulkTasks();
+  const { data: projects = [] } = useProjects();
 
-  const tasks = (data?.tasks ?? []).filter((t: any) =>
-    !search || t.title.toLowerCase().includes(search.toLowerCase()),
-  );
+  const tasks = data?.tasks ?? [];
+  const pageIds = useMemo(() => tasks.map((task) => task.id), [tasks]);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+
+  const toggleSelect = (id: string) => {
+    setSelected((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((current) =>
+      allSelected
+        ? current.filter((id) => !pageIds.includes(id))
+        : Array.from(new Set([...current, ...pageIds])),
+    );
+  };
+
+  const handleDelete = (id: string) => {
+    setLastDeleted(id);
+    setSelected((current) => current.filter((item) => item !== id));
+    deleteTask.mutate(id);
+  };
+
+  const handleBulk = (action: 'COMPLETE' | 'DELETE') => {
+    if (selected.length === 0) return;
+    bulkTasks.mutate(
+      { ids: selected, action },
+      { onSuccess: () => setSelected([]) },
+    );
+  };
 
   return (
     <div className="p-5 lg:p-7 max-w-4xl mx-auto">
@@ -51,11 +106,23 @@ export default function TasksPage() {
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row gap-3 mb-5">
         <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search tasks..."
+          aria-label="Search tasks"
           className="flex-1 bg-card border border-border rounded-lg px-3.5 py-2.5 text-sm text-text placeholder-muted outline-none focus:border-accent/50 transition-colors"
         />
+        <select
+          value={projectId}
+          onChange={(e) => { setProjectId(e.target.value); setPage(1); }}
+          aria-label="Filter by project"
+          className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text outline-none focus:border-accent/60 transition-colors"
+        >
+          <option value="">All projects</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>{project.name}</option>
+          ))}
+        </select>
         <div className="flex gap-1.5">
           {FILTERS.map((f, i) => (
             <button
@@ -74,6 +141,32 @@ export default function TasksPage() {
         </div>
       </div>
 
+      {/* Bulk action bar */}
+      {tasks.length > 0 && (
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleSelectAll}
+              className="h-4 w-4 rounded border-border2 bg-card accent-accent"
+            />
+            Select page
+          </label>
+          {selected.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted">{selected.length} selected</span>
+              <Button size="sm" onClick={() => handleBulk('COMPLETE')} loading={bulkTasks.isPending}>
+                Complete
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => handleBulk('DELETE')} loading={bulkTasks.isPending}>
+                Delete
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* List */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         {isLoading ? (
@@ -87,12 +180,15 @@ export default function TasksPage() {
           />
         ) : (
           <div className="px-5 py-1">
-            {tasks.map((task: any) => (
+            {tasks.map((task) => (
               <TaskRow
                 key={task.id}
                 task={task}
+                selectable
+                selected={selected.includes(task.id)}
+                onToggleSelect={toggleSelect}
                 onComplete={(id) => completeTask.mutate(id)}
-                onDelete={(id) => deleteTask.mutate(id)}
+                onDelete={handleDelete}
               />
             ))}
           </div>
@@ -100,13 +196,35 @@ export default function TasksPage() {
       </div>
 
       {/* Pagination */}
-      {(data?.total ?? 0) > 25 && (
+      {(data?.total ?? 0) > LIMIT && (
         <div className="flex items-center justify-between mt-4">
-          <span className="text-xs text-muted">Page {page} of {Math.ceil((data?.total ?? 1) / 25)}</span>
+          <span className="text-xs text-muted">Page {page} of {Math.ceil((data?.total ?? 1) / LIMIT)}</span>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>Prev</Button>
             <Button size="sm" onClick={() => setPage((p) => p + 1)} disabled={!data?.hasMore}>Next</Button>
           </div>
+        </div>
+      )}
+
+      {/* Undo delete toast */}
+      {lastDeleted && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-text shadow-xl"
+        >
+          Task deleted
+          <button
+            onClick={() => {
+              restoreTask.mutate(lastDeleted);
+              setLastDeleted(null);
+            }}
+            className="font-semibold text-accent hover:underline"
+          >
+            Undo
+          </button>
+          <button onClick={() => setLastDeleted(null)} aria-label="Dismiss" className="text-muted hover:text-text">
+            ✕
+          </button>
         </div>
       )}
 

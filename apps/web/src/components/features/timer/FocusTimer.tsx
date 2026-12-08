@@ -1,13 +1,8 @@
 'use client';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppStore } from '../../../store/app-store';
-import {
-  useActiveSession,
-  useStartSession,
-  usePauseSession,
-  useResumeSession,
-  useCompleteSession,
-} from '../../../lib/hooks/use-sessions';
+import { useTimerControls } from '../../../lib/hooks/use-timer-controls';
+import { useUpdateSession } from '../../../lib/hooks/use-sessions';
 import { useTasks } from '../../../lib/hooks/use-tasks';
 import { cn } from '../../../lib/utils';
 
@@ -20,86 +15,46 @@ const PRESETS = [
 
 const CIRC = 2 * Math.PI * 54;
 
-function playAlarm() {
-  try {
-    const ctx = new AudioContext();
-    const now = ctx.currentTime;
-
-    const playTone = (start: number, freq: number, dur: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.3, start);
-      gain.gain.exponentialRampToValueAtTime(0.01, start + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + dur);
-    };
-
-    for (let i = 0; i < 4; i++) {
-      const t = now + i * 0.5;
-      playTone(t, 800 + i * 100, 0.4);
-    }
-
-    setTimeout(() => ctx.close(), 3000);
-  } catch {
-    // Audio not supported
-  }
-}
-
-function requestNotificationPermission() {
-  try {
-    if (typeof Notification === 'undefined') return;
-    if (Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => undefined);
-    }
-  } catch {
-    // Notifications not supported
-  }
-}
-
-function notifySessionFinished() {
-  try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-      return;
-    }
-    new Notification('Focus session complete', {
-      body: 'Nice work — time for a break.',
-    });
-  } catch {
-    // Notifications not supported
-  }
-}
-
 export function FocusTimer() {
   const [modeIdx, setModeIdx] = useState(0);
   const [customMinutes, setCustomMinutes] = useState(25);
-  const [error, setError] = useState('');
-  const finishingRef = useRef(false);
-  const alarmPlayedRef = useRef(false);
 
-  const {
-    activeSession,
-    timer,
-    startTimer,
-    setTimerRemaining,
-    pauseTimer,
-    resetTimer,
-    setTimerPreset,
-  } = useAppStore();
-
-  const startSession = useStartSession();
-  const pauseSession = usePauseSession();
-  const resumeSession = useResumeSession();
-  const completeSession = useCompleteSession();
-  const { data: tasksData } = useTasks({ status: 'ACTIVE', limit: 20 });
-  // Hydrate the active session after a reload / new tab.
-  useActiveSession();
+  const { activeSession, timer, setTimerPreset, selectedTask, setSelectedTask, defaultDuration } =
+    useAppStore();
+  const [note, setNote] = useState(activeSession?.note ?? '');
 
   const isCustom = modeIdx === PRESETS.length - 1;
   const presetTotal = isCustom ? customMinutes * 60 : PRESETS[modeIdx].seconds!;
+  const { toggle, discard, reset, error, busy } = useTimerControls(
+    presetTotal,
+    selectedTask?.id,
+  );
+
+  const updateSession = useUpdateSession();
+  const { data: tasksData } = useTasks({ status: 'ACTIVE', limit: 20 });
+
+  useEffect(() => {
+    setNote(activeSession?.note ?? '');
+  }, [activeSession?.id, activeSession?.note]);
+
+  // Apply the default duration from settings when no session is in progress.
+  useEffect(() => {
+    if (!timer.running && !timer.endsAt && !activeSession) {
+      setTimerPreset(defaultDuration);
+    }
+    // Only react to the setting itself; user preset picks must not be undone.
+  }, [defaultDuration]);
+
+  const saveNote = () => {
+    if (!activeSession) return;
+    const current = activeSession.note ?? '';
+    if (note === current) return;
+    updateSession.mutate({
+      id: activeSession.id,
+      note: note.trim() ? note.trim() : null,
+    });
+  };
+
   const total = timer.total || presetTotal;
   const progress = total > 0 ? timer.remaining / total : 0;
   const offset = CIRC * (1 - Math.min(Math.max(progress, 0), 1));
@@ -111,99 +66,6 @@ export function FocusTimer() {
   const reduceMotion =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-
-  const finishSession = useCallback(() => {
-    if (finishingRef.current) return;
-    finishingRef.current = true;
-
-    if (!alarmPlayedRef.current) {
-      alarmPlayedRef.current = true;
-      playAlarm();
-      notifySessionFinished();
-    }
-
-    pauseTimer(0);
-
-    const session = useAppStore.getState().activeSession;
-    if (session) {
-      completeSession.mutate({ id: session.id, completed: true });
-    }
-  }, [completeSession, pauseTimer]);
-
-  // Timestamp-based countdown: never drifts when the tab is backgrounded.
-  useEffect(() => {
-    if (!running || !timer.endsAt) return;
-
-    const tick = () => {
-      const left = Math.max(0, Math.round((timer.endsAt! - Date.now()) / 1000));
-      setTimerRemaining(left);
-      if (left <= 0) {
-        finishSession();
-      }
-    };
-
-    tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
-  }, [running, timer.endsAt, setTimerRemaining, finishSession]);
-
-  const handleToggle = async () => {
-    setError('');
-
-    try {
-      if (running) {
-        // Pause on the server too, so paused time is not counted as focus.
-        const session = activeSession;
-        if (session) {
-          await pauseSession.mutateAsync(session.id);
-        }
-        const left = Math.max(0, Math.round(((timer.endsAt ?? Date.now()) - Date.now()) / 1000));
-        pauseTimer(left);
-        return;
-      }
-
-      let session = activeSession;
-      if (!session) {
-        session = await startSession.mutateAsync({});
-        alarmPlayedRef.current = false;
-        finishingRef.current = false;
-      } else if (session.pausedAt) {
-        session = await resumeSession.mutateAsync(session.id);
-      }
-
-      const remaining = timer.remaining > 0 ? timer.remaining : presetTotal;
-      startTimer(Date.now() + remaining * 1000, timer.total || presetTotal);
-      requestNotificationPermission();
-    } catch (err: any) {
-      const message =
-        err?.response?.data?.error ||
-        err?.response?.data?.message ||
-        err?.message ||
-        'Could not start the focus session.';
-      setError(message);
-    }
-  };
-
-  const handleStop = async () => {
-    setError('');
-    try {
-      if (activeSession) {
-        await completeSession.mutateAsync({ id: activeSession.id, completed: false });
-      }
-    } catch {
-      // Best effort: still reset the local timer.
-    } finally {
-      resetTimer();
-      finishingRef.current = false;
-      alarmPlayedRef.current = false;
-    }
-  };
-
-  const handleReset = () => {
-    resetTimer();
-    finishingRef.current = false;
-    alarmPlayedRef.current = false;
-  };
 
   const handleMode = (i: number) => {
     if (running || timer.endsAt) return;
@@ -219,8 +81,6 @@ export function FocusTimer() {
       setTimerPreset(m * 60);
     }
   };
-
-  const busy = startSession.isPending || pauseSession.isPending || resumeSession.isPending;
 
   return (
     <div className="flex flex-col items-center py-5 px-4">
@@ -253,9 +113,34 @@ export function FocusTimer() {
         </div>
       </div>
 
+      <div className="w-full max-w-[240px] mb-4">
+        <label htmlFor="focus-task" className="sr-only">Task for this session</label>
+        <select
+          id="focus-task"
+          value={selectedTask?.id ?? ''}
+          onChange={(event) => {
+            const id = event.target.value;
+            const task = (tasksData?.tasks ?? []).find((item) => item.id === id);
+            setSelectedTask(task ?? null);
+          }}
+          disabled={running || Boolean(activeSession)}
+          className="w-full px-3 py-2 text-xs bg-card border border-border rounded-lg text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
+        >
+          <option value="">No task</option>
+          {(tasksData?.tasks ?? []).map((task) => (
+            <option key={task.id} value={task.id}>
+              {task.title}
+            </option>
+          ))}
+          {selectedTask && !(tasksData?.tasks ?? []).some((t) => t.id === selectedTask.id) && (
+            <option value={selectedTask.id}>{selectedTask.title}</option>
+          )}
+        </select>
+      </div>
+
       <div className="flex items-center gap-3 mb-4">
         <button
-          onClick={handleReset}
+          onClick={reset}
           disabled={busy}
           aria-label="Reset timer"
           title="Reset timer"
@@ -264,7 +149,7 @@ export function FocusTimer() {
           ↺
         </button>
         <button
-          onClick={handleToggle}
+          onClick={toggle}
           disabled={busy}
           aria-label={running ? 'Pause focus timer' : 'Start or resume focus timer'}
           title={running ? 'Pause' : activeSession ? 'Resume' : 'Start'}
@@ -277,7 +162,7 @@ export function FocusTimer() {
         </button>
         {activeSession && (
           <button
-            onClick={handleStop}
+            onClick={discard}
             disabled={busy}
             aria-label="Stop and discard focus session"
             title="Stop session"
@@ -329,7 +214,28 @@ export function FocusTimer() {
         </div>
       )}
 
-      {/* Keep the query mounted so the task selector can be added here later. */}
+      {activeSession && (
+        <div className="mt-4 w-full max-w-[260px]">
+          <label htmlFor="session-note" className="sr-only">
+            Session note
+          </label>
+          <textarea
+            id="session-note"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            onBlur={saveNote}
+            maxLength={2000}
+            rows={2}
+            placeholder="Session note (optional)"
+            className="w-full resize-none rounded-lg border border-border bg-card px-3 py-2 text-xs text-text placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          />
+          {updateSession.isPending && (
+            <span className="text-[10px] text-muted">Saving…</span>
+          )}
+        </div>
+      )}
+
+      {/* Keep the query mounted so the task selector stays warm. */}
       <span className="sr-only">{tasksData?.total ?? 0} active tasks</span>
     </div>
   );

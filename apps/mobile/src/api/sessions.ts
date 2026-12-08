@@ -1,11 +1,19 @@
 import type {
+  CompleteSessionInput,
   FocusSession,
   SessionListResponse,
   SessionQueryInput,
+  UpdateSessionInput,
 } from '@focusflow/types';
 import { apiClient } from './client';
 
-export type { FocusSession, SessionListResponse, SessionQueryInput };
+export type {
+  CompleteSessionInput,
+  FocusSession,
+  SessionListResponse,
+  SessionQueryInput,
+  UpdateSessionInput,
+};
 
 export type SessionListParams = SessionQueryInput;
 
@@ -19,11 +27,20 @@ export async function startSession(taskId?: string): Promise<FocusSession> {
 
 export async function completeSession(
   id: string,
-  completed = true,
+  input: CompleteSessionInput = {},
 ): Promise<FocusSession> {
   const res = await apiClient.post<FocusSession>(`/sessions/${id}/complete`, {
-    completed,
+    completed: true,
+    ...input,
   });
+  return res.data;
+}
+
+export async function updateSession(
+  id: string,
+  data: UpdateSessionInput,
+): Promise<FocusSession> {
+  const res = await apiClient.patch<FocusSession>(`/sessions/${id}`, data);
   return res.data;
 }
 

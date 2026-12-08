@@ -3,6 +3,7 @@ import { NativeModules } from 'react-native';
 export interface InstalledApp {
   packageName: string;
   label: string;
+  icon?: string;
 }
 
 export interface BlockState {

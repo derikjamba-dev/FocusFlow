@@ -3,9 +3,42 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: 'IBM Plex Sans', sans-serif;
-  --font-serif: 'Playfair Display', serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* RGB triplets so Tailwind opacity modifiers keep working. */
+  --color-bg: 7 8 13;
+  --color-surface: 14 15 23;
+  --color-card: 19 21 31;
+  --color-border: 30 33 48;
+  --color-border2: 45 58 92;
+  --color-accent: 110 231 183;
+  --color-accent2: 52 211 153;
+  --color-text: 226 232 240;
+  --color-muted: 148 163 184;
+  --color-purple: 167 139 250;
+  --color-purple2: 167 139 250;
+  --color-blue: 96 165 250;
+  --color-red: 248 113 113;
+  --color-amber: 251 191 36;
+}
+
+:root[data-theme='light'] {
+  --color-bg: 248 250 252;
+  --color-surface: 241 245 249;
+  --color-card: 255 255 255;
+  --color-border: 226 232 240;
+  --color-border2: 148 163 184;
+  --color-accent: 5 150 105;
+  --color-accent2: 4 120 87;
+  --color-text: 15 23 42;
+  --color-muted: 71 85 105;
+  --color-purple: 109 40 217;
+  --color-purple2: 109 40 217;
+  --color-blue: 37 99 235;
+  --color-red: 220 38 38;
+  --color-amber: 180 83 9;
 }
 
 * {
@@ -15,4 +48,17 @@
 body {
   margin: 0;
   padding: 0;
+  background-color: rgb(var(--color-bg));
+  color: rgb(var(--color-text));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

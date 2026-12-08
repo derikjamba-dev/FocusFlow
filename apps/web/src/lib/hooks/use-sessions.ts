@@ -65,6 +65,20 @@ export function useCompleteSession() {
   });
 }
 
+export function useUpdateSession() {
+  const qc = useQueryClient();
+  const setActiveSession = useAppStore((s) => s.setActiveSession);
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) =>
+      sessionsApi.update(id, { note }),
+    onSuccess: (res) => {
+      setActiveSession(res);
+      qc.setQueryData(ACTIVE_SESSION_KEY, res);
+      qc.invalidateQueries({ queryKey: [SESSIONS_KEY] });
+    },
+  });
+}
+
 /**
  * Loads the server-side active session on startup. This is what makes the
  * timer survive a page reload / new browser tab instead of leaving an orphan

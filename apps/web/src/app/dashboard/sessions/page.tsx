@@ -61,13 +61,20 @@ export default function SessionsPage() {
               <tbody>
                 {sessions.map((s: any) => (
                   <tr key={s.id} className="border-b border-border last:border-0 hover:bg-surface/40 transition-colors">
-                    <td className="px-5 py-3.5 text-xs text-text max-w-[180px] truncate">
-                      {s.task?.title ?? <span className="text-muted italic">No task</span>}
+                    <td className="px-5 py-3.5 text-xs text-text max-w-[220px]">
+                      <div className="truncate">
+                        {s.task?.title ?? <span className="text-muted italic">No task</span>}
+                      </div>
+                      {s.note && (
+                        <div className="mt-0.5 truncate text-[11px] text-muted" title={s.note}>
+                          {s.note}
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-xs font-mono text-muted">{formatDuration(s.duration)}</td>
                     <td className="px-5 py-3.5">
                       <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md border ${s.completed ? 'bg-accent/10 text-accent border-accent/20' : 'bg-border/40 text-muted border-border'}`}>
-                        {s.completed ? 'Completed' : 'Stopped'}
+                        {s.completed ? 'Completed' : 'Interrupted'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-xs font-mono text-muted">{formatTime(s.startedAt)}</td>

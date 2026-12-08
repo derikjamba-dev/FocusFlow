@@ -1,6 +1,9 @@
 import type {
+  BulkTaskInput,
   CreateTaskInput,
   PaginationMeta,
+  Project,
+  ReorderTasksInput,
   Task,
   TaskListResponse,
   TaskQueryInput,
@@ -9,8 +12,11 @@ import type {
 import { apiClient } from './client';
 
 export type {
+  BulkTaskInput,
   CreateTaskInput,
   PaginationMeta,
+  Project,
+  ReorderTasksInput,
   Task,
   TaskListResponse,
   TaskQueryInput,
@@ -40,6 +46,15 @@ export const taskApi = {
 
   completeTask: (id: string) =>
     apiClient.post<{ message: string; data: Task }>(`/tasks/${id}/complete`),
+
+  restoreTask: (id: string) =>
+    apiClient.post<{ message: string; data: Task }>(`/tasks/${id}/restore`),
+
+  bulkTasks: (data: BulkTaskInput) =>
+    apiClient.post<{ message: string; count: number }>('/tasks/bulk', data),
+
+  reorderTasks: (data: ReorderTasksInput) =>
+    apiClient.post<{ message: string }>('/tasks/reorder', data),
 
   getCompletedToday: () => apiClient.get<{ data: Task[] }>('/tasks/completed-today'),
 

@@ -352,6 +352,170 @@ export class StatsService {
 
     return summary;
   }
+
+  private sumRange(byKey: Map<string, DayTotals>) {
+    return Array.from(byKey.values()).reduce(
+      (acc, row) => ({
+        tasksCompleted: acc.tasksCompleted + row.tasksCompleted,
+        focusSessions: acc.focusSessions + row.focusSessions,
+        focusMinutes: acc.focusMinutes + row.focusMinutes,
+      }),
+      { tasksCompleted: 0, focusSessions: 0, focusMinutes: 0 },
+    );
+  }
+
+  /**
+   * Higher-level insights: week-over-week comparison, focus split by task and
+   * project, and the hours of the day with the most focused minutes.
+   */
+  async getInsights() {
+    const cacheKey = `${STATS_CACHE_PREFIX}insights`;
+    const cached = await cacheService.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const end = startOfLocalDay();
+    const thisStart = addLocalDays(end, -6);
+    const previousStart = addLocalDays(thisStart, -7);
+    const endExclusive = addLocalDays(end, 1);
+
+    const [thisWeekMap, previousWeekMap, sessions] = await Promise.all([
+      this.rangeTotals(localDateKey(thisStart), localDateKey(endExclusive)),
+      this.rangeTotals(localDateKey(previousStart), localDateKey(thisStart)),
+      prisma.focusSession.findMany({
+        where: {
+          endedAt: { gte: thisStart, lt: endExclusive },
+        },
+        select: {
+          startedAt: true,
+          duration: true,
+          task: {
+            select: {
+              id: true,
+              title: true,
+              project: { select: { id: true, name: true, color: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const taskGroups = new Map<string, { id: string | null; label: string; color?: string; seconds: number; sessions: number }>();
+    const projectGroups = new Map<string, { id: string | null; label: string; color?: string; seconds: number; sessions: number }>();
+    const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, seconds: 0, sessions: 0 }));
+
+    for (const session of sessions) {
+      const seconds = Math.max(session.duration ?? 0, 0);
+      const sessionCount = 1;
+
+      const taskKey = session.task?.id ?? '__none__';
+      const taskGroup = taskGroups.get(taskKey) ?? {
+        id: session.task?.id ?? null,
+        label: session.task?.title ?? 'No task',
+        seconds: 0,
+        sessions: 0,
+      };
+      taskGroup.seconds += seconds;
+      taskGroup.sessions += sessionCount;
+      taskGroups.set(taskKey, taskGroup);
+
+      const projectKey = session.task?.project?.id ?? '__none__';
+      const projectGroup = projectGroups.get(projectKey) ?? {
+        id: session.task?.project?.id ?? null,
+        label: session.task?.project?.name ?? 'No project',
+        color: session.task?.project?.color,
+        seconds: 0,
+        sessions: 0,
+      };
+      projectGroup.seconds += seconds;
+      projectGroup.sessions += sessionCount;
+      projectGroups.set(projectKey, projectGroup);
+
+      const hour = session.startedAt.getHours();
+      hours[hour].seconds += seconds;
+      hours[hour].sessions += sessionCount;
+    }
+
+    const toGroup = (group: { id: string | null; label: string; color?: string; seconds: number; sessions: number }) => ({
+      id: group.id,
+      label: group.label,
+      color: group.color,
+      focusMinutes: Math.floor(group.seconds / 60),
+      focusSessions: group.sessions,
+    });
+
+    const insights = {
+      thisWeek: this.sumRange(thisWeekMap),
+      previousWeek: this.sumRange(previousWeekMap),
+      focusByTask: Array.from(taskGroups.values())
+        .map(toGroup)
+        .sort((a, b) => b.focusMinutes - a.focusMinutes)
+        .slice(0, 6),
+      focusByProject: Array.from(projectGroups.values())
+        .map(toGroup)
+        .sort((a, b) => b.focusMinutes - a.focusMinutes),
+      productiveHours: hours.map((row) => ({
+        hour: row.hour,
+        focusMinutes: Math.floor(row.seconds / 60),
+        focusSessions: row.sessions,
+      })),
+    };
+
+    await cacheService.set(cacheKey, insights, 300);
+
+    return insights;
+  }
+
+  /** CSV export of focus sessions, with optional ISO date bounds. */
+  async exportSessionsCsv(from?: string, to?: string) {
+    const where: any = { endedAt: { not: null } };
+    if (from || to) {
+      where.endedAt = {};
+      if (from) where.endedAt.gte = new Date(from);
+      if (to) where.endedAt.lte = new Date(to);
+    }
+
+    const sessions = await prisma.focusSession.findMany({
+      where,
+      orderBy: { startedAt: 'desc' },
+      include: {
+        task: {
+          select: {
+            title: true,
+            project: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    const escape = (value: unknown) => {
+      if (value === null || value === undefined) return '';
+      const text = String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+
+    const header = [
+      'startedAt',
+      'endedAt',
+      'durationMinutes',
+      'completed',
+      'task',
+      'project',
+      'note',
+    ];
+    const rows = sessions.map((session) => [
+      session.startedAt.toISOString(),
+      session.endedAt?.toISOString() ?? '',
+      (Math.max(session.duration, 0) / 60).toFixed(1),
+      session.completed ? 'yes' : 'no',
+      session.task?.title ?? '',
+      session.task?.project?.name ?? '',
+      session.note ?? '',
+    ]);
+
+    return [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
+  }
 }
 
 export const statsService = new StatsService();

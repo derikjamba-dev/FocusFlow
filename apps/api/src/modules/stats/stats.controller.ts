@@ -52,4 +52,32 @@ export class StatsController {
       next(error);
     }
   }
+
+  async getInsights(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const insights = await statsService.getInsights();
+      res.json(insights);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async exportCsv(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { from, to } = req.query;
+      const csv = await statsService.exportSessionsCsv(
+        from as string | undefined,
+        to as string | undefined,
+      );
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="focusflow-sessions-${new Date().toISOString().slice(0, 10)}.csv"`,
+      );
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

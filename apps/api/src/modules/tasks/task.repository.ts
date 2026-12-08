@@ -7,6 +7,8 @@ export interface GetTasksOptions {
   limit: number;
   status?: TaskStatus;
   priority?: Priority;
+  projectId?: string;
+  search?: string;
   sortBy?: string;
 }
 
@@ -18,6 +20,7 @@ export const TASK_SORT_FIELDS = [
   'priority',
   'title',
   'completedAt',
+  'sortOrder',
 ] as const;
 
 export class TaskRepository {
@@ -52,7 +55,7 @@ export class TaskRepository {
   }
 
   async findMany(options: GetTasksOptions) {
-    const { page, limit, status, priority, sortBy = 'createdAt' } = options;
+    const { page, limit, status, priority, projectId, search, sortBy = 'createdAt' } = options;
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -63,13 +66,34 @@ export class TaskRepository {
       where.status = { not: 'DELETED' };
     }
     if (priority) where.priority = priority;
+    if (projectId) where.projectId = projectId;
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
+        { tags: { has: search } },
+      ];
+    }
+
+    const include = {
+      project: { select: { id: true, name: true, color: true } },
+      subtasks: {
+        where: { status: { not: 'DELETED' as const } },
+        select: { id: true, title: true, status: true },
+        orderBy: { sortOrder: 'asc' as const },
+      },
+    };
 
     const [tasks, total] = await Promise.all([
       prisma.task.findMany({
         where,
         skip,
         take: limit,
-        orderBy: { [sortBy]: 'desc' },
+        include,
+        orderBy:
+          sortBy === 'sortOrder'
+            ? { sortOrder: 'asc' }
+            : { [sortBy]: 'desc' },
       }),
       prisma.task.count({ where }),
     ]);
@@ -84,13 +108,26 @@ export class TaskRepository {
   async findById(id: string) {
     return prisma.task.findFirst({
       where: { id },
+      include: {
+        project: { select: { id: true, name: true, color: true } },
+        subtasks: {
+          where: { status: { not: 'DELETED' } },
+          select: { id: true, title: true, status: true },
+          orderBy: { sortOrder: 'asc' },
+        },
+      },
     });
   }
 
   async create(data: {
     title: string;
+    description?: string;
     dueDate?: Date;
     priority?: Priority;
+    tags?: string[];
+    projectId?: string;
+    parentId?: string;
+    recurrence?: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
   }) {
     return prisma.task.create({
       data: {
@@ -112,6 +149,43 @@ export class TaskRepository {
       where: { id },
       data: { status: 'DELETED' },
     });
+  }
+
+  async restore(id: string) {
+    return prisma.task.updateMany({
+      where: { id, status: 'DELETED' },
+      data: { status: 'ACTIVE', completedAt: null },
+    });
+  }
+
+  async bulk(ids: string[], action: 'COMPLETE' | 'DELETE' | 'RESTORE') {
+    if (action === 'COMPLETE') {
+      return prisma.task.updateMany({
+        where: { id: { in: ids }, status: 'ACTIVE' },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+    }
+    if (action === 'DELETE') {
+      return prisma.task.updateMany({
+        where: { id: { in: ids }, status: { not: 'DELETED' } },
+        data: { status: 'DELETED' },
+      });
+    }
+    return prisma.task.updateMany({
+      where: { id: { in: ids }, status: 'DELETED' },
+      data: { status: 'ACTIVE', completedAt: null },
+    });
+  }
+
+  async reorder(ids: string[]) {
+    await prisma.$transaction(
+      ids.map((id, index) =>
+        prisma.task.updateMany({
+          where: { id },
+          data: { sortOrder: index },
+        }),
+      ),
+    );
   }
 
   async complete(id: string) {

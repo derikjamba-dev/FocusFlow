@@ -1,6 +1,8 @@
 import {
+  bulkTaskRequestSchema,
   createTaskRequestSchema,
   idRequestSchema,
+  reorderTasksRequestSchema,
   taskQueryRequestSchema,
   updateTaskRequestSchema,
 } from '@focusflow/types';
@@ -13,3 +15,5 @@ export const createTaskSchema = createTaskRequestSchema;
 export const updateTaskSchema = updateTaskRequestSchema;
 export const taskIdSchema = idRequestSchema;
 export const taskQuerySchema = taskQueryRequestSchema;
+export const bulkTaskSchema = bulkTaskRequestSchema;
+export const reorderTasksSchema = reorderTasksRequestSchema;

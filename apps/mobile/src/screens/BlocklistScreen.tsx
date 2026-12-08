@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Switch,
@@ -14,6 +15,8 @@ import { FocusBlock } from '../modules/focusBlock';
 import type { InstalledApp } from '../modules/focusBlock';
 import { getBlocklist, saveBlocklist } from '../storage/blocklist';
 import type { BlockedApp } from '../storage/blocklist';
+import { grantAccessibilityConsent, hasAccessibilityConsent } from '../storage/consent';
+import { AccessibilityConsentModal } from '../components/AccessibilityConsentModal';
 import { COLORS } from '../theme';
 
 const AVATAR_COLORS = ['#7c6af7', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4'];
@@ -31,6 +34,7 @@ export default function BlocklistScreen() {
   const [blocked, setBlocked] = useState<Map<string, BlockedApp>>(new Map());
   const [loading, setLoading] = useState(true);
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -61,6 +65,20 @@ export default function BlocklistScreen() {
     loadData();
   }, [loadData]);
 
+  const openAccessibility = async () => {
+    if (await hasAccessibilityConsent()) {
+      FocusBlock?.openAccessibilitySettings();
+      return;
+    }
+    setConsentOpen(true);
+  };
+
+  const acceptConsent = async () => {
+    await grantAccessibilityConsent();
+    setConsentOpen(false);
+    FocusBlock?.openAccessibilitySettings();
+  };
+
   const toggle = async (app: InstalledApp) => {
     const next = new Map(blocked);
     if (next.has(app.packageName)) {
@@ -85,7 +103,7 @@ export default function BlocklistScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       {!accessibilityEnabled && (
-        <Pressable style={styles.warn} onPress={() => FocusBlock?.openAccessibilitySettings()}>
+        <Pressable style={styles.warn} onPress={openAccessibility}>
           <Text style={styles.warnText}>
             ⚠ Acessibilidade desativada. Toca para ativar e permitir o bloqueio de apps.
           </Text>
@@ -108,11 +126,15 @@ export default function BlocklistScreen() {
           const isBlocked = blocked.has(item.packageName);
           return (
             <Pressable style={[styles.row, isBlocked && styles.rowActive]} onPress={() => toggle(item)}>
-              <View style={[styles.avatar, { backgroundColor: initialColor(item.packageName) }]}>
-                <Text style={styles.avatarText}>
-                  {(item.label || item.packageName).charAt(0).toUpperCase()}
-                </Text>
-              </View>
+              {item.icon ? (
+                <Image source={{ uri: item.icon }} style={styles.avatar} />
+              ) : (
+                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: initialColor(item.packageName) }]}>
+                  <Text style={styles.avatarText}>
+                    {(item.label || item.packageName).charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
               <View style={styles.rowText}>
                 <Text style={styles.label} numberOfLines={1}>
                   {item.label || item.packageName}
@@ -135,6 +157,11 @@ export default function BlocklistScreen() {
             <Text style={styles.emptyText}>Nenhuma aplicação encontrada.</Text>
           </View>
         }
+      />
+      <AccessibilityConsentModal
+        visible={consentOpen}
+        onCancel={() => setConsentOpen(false)}
+        onAccept={acceptConsent}
       />
     </SafeAreaView>
   );
@@ -170,6 +197,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarFallback: {},
   avatarText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   rowText: { flex: 1 },
   label: { color: COLORS.text, fontSize: 15, fontWeight: '600' },

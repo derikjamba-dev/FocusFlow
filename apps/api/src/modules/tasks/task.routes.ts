@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { taskController } from './task.controller';
 import { validateRequest } from '@/shared/middleware/validate';
 import { apiRateLimit, taskCreationLimit } from '@/shared/middleware/rate-limit';
-import { createTaskSchema, updateTaskSchema, taskIdSchema, taskQuerySchema } from './task.validators';
+import { createTaskSchema, updateTaskSchema, taskIdSchema, taskQuerySchema, bulkTaskSchema, reorderTasksSchema } from './task.validators';
 
 const router: Router = Router();
 
@@ -29,6 +29,20 @@ router.get(
   '/overdue',
   apiRateLimit,
   taskController.getOverdue.bind(taskController)
+);
+
+router.post(
+  '/bulk',
+  apiRateLimit,
+  validateRequest(bulkTaskSchema),
+  taskController.bulkTasks.bind(taskController)
+);
+
+router.post(
+  '/reorder',
+  apiRateLimit,
+  validateRequest(reorderTasksSchema),
+  taskController.reorderTasks.bind(taskController)
 );
 
 router.get(
@@ -64,6 +78,13 @@ router.post(
   apiRateLimit,
   validateRequest(taskIdSchema),
   taskController.completeTask.bind(taskController)
+);
+
+router.post(
+  '/:id/restore',
+  apiRateLimit,
+  validateRequest(taskIdSchema),
+  taskController.restoreTask.bind(taskController)
 );
 
 export default router;

@@ -1,12 +1,13 @@
 import type {
   DailyStat,
+  Insights,
   MonthlySummary,
   Streak,
   WeeklySummary,
 } from '@focusflow/types';
 import { apiClient } from './client';
 
-export type { DailyStat, MonthlySummary, Streak, WeeklySummary };
+export type { DailyStat, Insights, MonthlySummary, Streak, WeeklySummary };
 
 export const statsApi = {
   daily: async (date?: string): Promise<DailyStat> => {
@@ -28,5 +29,13 @@ export const statsApi = {
       params: { year, month },
     });
     return res.data;
+  },
+  insights: async (): Promise<Insights> => {
+    const res = await apiClient.get<Insights>('/stats/insights');
+    return res.data;
+  },
+  exportUrl: () => {
+    const base = apiClient.defaults.baseURL ?? '';
+    return `${base.replace(/\/$/, '')}/stats/export`;
   },
 };

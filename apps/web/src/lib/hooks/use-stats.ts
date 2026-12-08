@@ -29,3 +29,10 @@ export function useMonthlyStats(year?: number, month?: number) {
     queryFn: () => statsApi.monthly(year, month),
   });
 }
+
+export function useInsights() {
+  return useQuery({
+    queryKey: ['stats', 'insights'],
+    queryFn: () => statsApi.insights(),
+  });
+}

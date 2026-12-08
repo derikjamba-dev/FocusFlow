@@ -7,6 +7,7 @@ import { useAppStore } from '../../store/app-store';
 import { FocusTimer } from '../../components/features/timer/FocusTimer';
 import { TaskRow } from '../../components/features/tasks/TaskRow';
 import { TaskModal } from '../../components/features/tasks/TaskModal';
+import { OnboardingCard } from '../../components/features/onboarding/OnboardingCard';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
@@ -66,9 +67,11 @@ export default function DashboardPage() {
   return (
     <div className="p-5 lg:p-7 max-w-[1400px] mx-auto">
 
+      <OnboardingCard />
+
       {/* Active session banner */}
       {activeSession && (
-        <div className="flex items-center gap-3 bg-accent/8 border border-accent/20 rounded-xl px-4 py-3 mb-6">
+        <div className="flex items-center gap-3 bg-accent/10 border border-accent/20 rounded-xl px-4 py-3 mb-6">
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse-slow flex-shrink-0" />
           <span className="text-sm text-accent font-medium">Focus session active</span>
           <span className="text-sm text-muted ml-1">— {activeSession.task?.title ?? 'No task'}</span>

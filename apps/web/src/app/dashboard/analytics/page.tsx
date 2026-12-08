@@ -1,7 +1,9 @@
 'use client';
-import { useStreak, useWeeklyStats, useMonthlyStats } from '../../../lib/hooks/use-stats';
+import { useStreak, useWeeklyStats, useMonthlyStats, useInsights } from '../../../lib/hooks/use-stats';
 import { useTasks } from '../../../lib/hooks/use-tasks';
+import { statsApi } from '../../../lib/api/stats';
 import { Card } from '../../../components/ui/Card';
+import { Button } from '../../../components/ui/Button';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -70,6 +72,7 @@ export default function AnalyticsPage() {
   const { data: streak } = useStreak();
   const { data: weekly } = useWeeklyStats();
   const { data: monthly } = useMonthlyStats();
+  const { data: insights } = useInsights();
   const { data: activeTasks } = useTasks({ status: 'ACTIVE', limit: 1 });
   const { data: doneTasks } = useTasks({ status: 'COMPLETED', limit: 1 });
 
@@ -90,11 +93,35 @@ export default function AnalyticsPage() {
   }));
   const monthDaysData = monthly?.days ?? [];
 
+  const percentChange = (current: number, previous: number) => {
+    if (previous === 0) return current > 0 ? 100 : 0;
+    return Math.round(((current - previous) / previous) * 100);
+  };
+  const focusDelta = insights
+    ? percentChange(insights.thisWeek.focusMinutes, insights.previousWeek.focusMinutes)
+    : 0;
+  const taskDelta = insights
+    ? percentChange(insights.thisWeek.tasksCompleted, insights.previousWeek.tasksCompleted)
+    : 0;
+  const hourData = (insights?.productiveHours ?? []).map((bucket) => ({
+    ...bucket,
+    label: String(bucket.hour).padStart(2, '0'),
+  }));
+  const maxGroupMinutes = Math.max(
+    ...(insights?.focusByTask ?? []).map((group) => group.focusMinutes),
+    1,
+  );
+
   return (
     <div className="p-5 lg:p-7 max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="font-serif text-2xl font-bold text-text">Analytics</h1>
-        <p className="text-sm text-muted mt-0.5">Your productivity insights</p>
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl font-bold text-text">Analytics</h1>
+          <p className="text-sm text-muted mt-0.5">Your productivity insights</p>
+        </div>
+        <Button size="sm" onClick={() => window.open(statsApi.exportUrl(), '_blank')}>
+          Export CSV
+        </Button>
       </div>
 
       {/* Stats */}
@@ -138,6 +165,104 @@ export default function AnalyticsPage() {
                 </div>
               );
             })}
+          </div>
+        </Card>
+      )}
+
+      {/* Week over week */}
+      {insights && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          <div className="bg-card border border-border rounded-xl p-4">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Focus vs last week</p>
+            <p className={`font-mono text-2xl font-semibold leading-none mb-1.5 ${focusDelta >= 0 ? 'text-accent' : 'text-red'}`}>
+              {focusDelta >= 0 ? '+' : ''}{focusDelta}%
+            </p>
+            <p className="text-[11px] text-muted">
+              {insights.thisWeek.focusMinutes}m vs {insights.previousWeek.focusMinutes}m
+            </p>
+          </div>
+          <div className="bg-card border border-border rounded-xl p-4">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Tasks vs last week</p>
+            <p className={`font-mono text-2xl font-semibold leading-none mb-1.5 ${taskDelta >= 0 ? 'text-accent' : 'text-red'}`}>
+              {taskDelta >= 0 ? '+' : ''}{taskDelta}%
+            </p>
+            <p className="text-[11px] text-muted">
+              {insights.thisWeek.tasksCompleted} vs {insights.previousWeek.tasksCompleted}
+            </p>
+          </div>
+          <div className="bg-card border border-border rounded-xl p-4">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Sessions this week</p>
+            <p className="font-mono text-2xl font-semibold leading-none mb-1.5 text-blue">{insights.thisWeek.focusSessions}</p>
+            <p className="text-[11px] text-muted">last week {insights.previousWeek.focusSessions}</p>
+          </div>
+          <div className="bg-card border border-border rounded-xl p-4">
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Best focus hour</p>
+            <p className="font-mono text-2xl font-semibold leading-none mb-1.5 text-amber">
+              {String(
+                [...hourData].sort((a, b) => b.focusMinutes - a.focusMinutes)[0]?.hour ?? 0,
+              ).padStart(2, '0')}:00
+            </p>
+            <p className="text-[11px] text-muted">this week</p>
+          </div>
+        </div>
+      )}
+
+      {/* Focus split */}
+      {insights && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+          <Card header={<span className="text-sm font-semibold text-text">Focus by Task</span>}>
+            <div className="px-5 py-4 space-y-3">
+              {insights.focusByTask.length === 0 && (
+                <p className="text-xs text-muted">No sessions this week</p>
+              )}
+              {insights.focusByTask.map((group) => (
+                <div key={group.id ?? 'none'} className="flex items-center gap-3">
+                  <span className="w-32 truncate text-xs text-muted">{group.label}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+                    <div
+                      className="h-full rounded-full bg-purple"
+                      style={{ width: `${Math.round((group.focusMinutes / maxGroupMinutes) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="w-14 text-right text-xs font-mono text-muted">{group.focusMinutes}m</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card header={<span className="text-sm font-semibold text-text">Focus by Project</span>}>
+            <div className="px-5 py-4 space-y-3">
+              {insights.focusByProject.length === 0 && (
+                <p className="text-xs text-muted">No sessions this week</p>
+              )}
+              {insights.focusByProject.map((group) => {
+                const max = Math.max(...insights.focusByProject.map((item) => item.focusMinutes), 1);
+                return (
+                  <div key={group.id ?? 'none'} className="flex items-center gap-3">
+                    <span className="w-32 truncate text-xs text-muted">{group.label}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.round((group.focusMinutes / max) * 100)}%`,
+                          background: group.color ?? '#7c6af7',
+                        }}
+                      />
+                    </div>
+                    <span className="w-14 text-right text-xs font-mono text-muted">{group.focusMinutes}m</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Productive hours */}
+      {insights && (
+        <Card header={<span className="text-sm font-semibold text-text">Most Productive Hours</span>}>
+          <div className="px-5 pb-5 pt-2">
+            <BarChart data={hourData} valueKey="focusMinutes" labelKey="label" color="#60a5fa" height={110} />
           </div>
         </Card>
       )}

@@ -203,7 +203,7 @@ export class SessionService {
     return this.getSessionById(sessionId);
   }
 
-  async completeSession(sessionId: string, completed = true) {
+  async completeSession(sessionId: string, completed = true, note?: string) {
     const session = await prisma.focusSession.findFirst({
       where: { id: sessionId },
     });
@@ -230,6 +230,7 @@ export class SessionService {
           duration,
           completed,
           pausedAt: null,
+          ...(note !== undefined ? { note } : {}),
         },
       });
 
@@ -260,6 +261,26 @@ export class SessionService {
     await statsService.invalidateCache();
 
     return updatedSession;
+  }
+
+  async updateSessionNote(sessionId: string, note: string | null) {
+    const session = await prisma.focusSession.findFirst({
+      where: { id: sessionId },
+      select: { id: true },
+    });
+
+    if (!session) {
+      throw new NotFoundError('Session not found');
+    }
+
+    await prisma.focusSession.update({
+      where: { id: sessionId },
+      data: { note: note?.trim() ? note.trim() : null },
+    });
+
+    await this.invalidateSessionsCache();
+
+    return this.getSessionById(sessionId);
   }
 
   async getSessions(options: GetSessionsOptions) {

@@ -57,11 +57,23 @@ export class SessionController {
     try {
       const { id } = req.params;
       const completed = req.body?.completed !== false;
+      const note = req.body?.note as string | undefined;
 
-      const session = await sessionService.completeSession(id, completed);
+      const session = await sessionService.completeSession(id, completed, note);
 
       focusSessionCompleted.inc();
 
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { note } = req.body;
+      const session = await sessionService.updateSessionNote(id, note);
       res.json(session);
     } catch (error) {
       next(error);

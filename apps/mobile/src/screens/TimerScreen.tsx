@@ -15,11 +15,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import beepWav from '../../assets/beep.wav';
-import { useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession } from '../hooks/use-sessions';
+import { useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession, useUpdateSession } from '../hooks/use-sessions';
+import { useTasks } from '../hooks/use-tasks';
 import { useAppStore } from '../store/app-store';
 import { FocusBlock, GRACE_SECONDS, UNLOCK_LIMIT } from '../modules/focusBlock';
 import type { BlockState } from '../modules/focusBlock';
 import { getBlocklist } from '../storage/blocklist';
+import { grantAccessibilityConsent, hasAccessibilityConsent } from '../storage/consent';
+import { AccessibilityConsentModal } from '../components/AccessibilityConsentModal';
 import { COLORS } from '../theme';
 
 const BASE_PRESETS = [
@@ -46,13 +49,20 @@ export default function TimerScreen({ navigation }: any) {
   const [customOpen, setCustomOpen] = useState(false);
   const [accessibilityEnabled, setAccessibilityEnabled] = useState(false);
   const [blockState, setBlockState] = useState<BlockState | null>(null);
+  const [note, setNote] = useState('');
+  const [taskPickerOpen, setTaskPickerOpen] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const activeSession = useAppStore((s) => s.activeSession);
+  const selectedTask = useAppStore((s) => s.selectedTask);
+  const setSelectedTask = useAppStore((s) => s.setSelectedTask);
   const startSession = useStartSession();
   const pauseSession = usePauseSession();
   const resumeSession = useResumeSession();
   const completeSession = useCompleteSession();
+  const updateSession = useUpdateSession();
   const activeSessionQuery = useActiveSession();
+  const tasksQuery = useTasks({ status: 'ACTIVE', limit: 50 });
 
   const endAtRef = useRef<number>(0);
   const playerRef = useRef<any>(null);
@@ -70,6 +80,36 @@ export default function TimerScreen({ navigation }: any) {
       pauseSession.mutate(session.id);
     }
   }, [activeSessionQuery.isSuccess, activeSessionQuery.data, pauseSession]);
+
+  const noteRef = useRef('');
+  noteRef.current = note;
+
+  useEffect(() => {
+    setNote(activeSession?.note ?? '');
+  }, [activeSession?.id, activeSession?.note]);
+
+  const saveNote = useCallback(() => {
+    const session = useAppStore.getState().activeSession;
+    if (!session) return;
+    const current = session.note ?? '';
+    const next = noteRef.current.trim();
+    if (next === current) return;
+    updateSession.mutate({ id: session.id, note: next ? next : null });
+  }, [updateSession]);
+
+  const acceptConsent = async () => {
+    await grantAccessibilityConsent();
+    setConsentOpen(false);
+    FocusBlock?.openAccessibilitySettings();
+  };
+
+  const openAccessibility = async () => {
+    if (await hasAccessibilityConsent()) {
+      FocusBlock?.openAccessibilitySettings();
+      return;
+    }
+    setConsentOpen(true);
+  };
 
   const selected = BASE_PRESETS[modeIdx];
   const total =
@@ -154,7 +194,11 @@ export default function TimerScreen({ navigation }: any) {
         stopBlocking();
         playAlarm();
         if (activeSession) {
-          completeSession.mutate({ id: activeSession.id, completed: true });
+          completeSession.mutate({
+            id: activeSession.id,
+            completed: true,
+            note: noteRef.current.trim() || undefined,
+          });
         }
       }
     }, 250);
@@ -165,7 +209,11 @@ export default function TimerScreen({ navigation }: any) {
     setRunning(false);
     stopBlocking();
     if (activeSession) {
-      completeSession.mutate({ id: activeSession.id, completed: false });
+      completeSession.mutate({
+        id: activeSession.id,
+        completed: false,
+        note: noteRef.current.trim() || undefined,
+      });
     }
     setRemaining(total);
   }, [activeSession, completeSession, stopBlocking, total]);
@@ -209,7 +257,7 @@ export default function TimerScreen({ navigation }: any) {
     try {
       if (!activeSession) {
         try {
-          await startSession.mutateAsync(undefined);
+          await startSession.mutateAsync(selectedTask?.id);
         } catch (err) {
           const detail = axios.isAxiosError(err)
             ? (err.response?.data?.error as string | undefined) ||
@@ -241,6 +289,7 @@ export default function TimerScreen({ navigation }: any) {
   }, [
     running,
     activeSession,
+    selectedTask,
     startSession,
     pauseSession,
     resumeSession,
@@ -304,6 +353,17 @@ export default function TimerScreen({ navigation }: any) {
           <Text style={styles.timesUp}>Time’s up!</Text>
         )}
 
+        <Pressable
+          style={[styles.metaBtn, (running || activeSession != null) && styles.metaBtnDisabled]}
+          onPress={() => setTaskPickerOpen(true)}
+          disabled={running || activeSession != null}
+        >
+          <Text style={styles.metaLabel}>Task</Text>
+          <Text style={styles.metaValue} numberOfLines={1}>
+            {selectedTask?.title ?? 'No task'}
+          </Text>
+        </Pressable>
+
         <View style={styles.ringWrap}>
           <Svg width={130} height={130}>
             <Circle
@@ -347,8 +407,21 @@ export default function TimerScreen({ navigation }: any) {
           )}
         </View>
 
+        {activeSession != null && (
+          <TextInput
+            style={styles.noteInput}
+            value={note}
+            onChangeText={setNote}
+            onBlur={saveNote}
+            placeholder="Session note (optional)"
+            placeholderTextColor={COLORS.muted}
+            multiline
+            maxLength={2000}
+          />
+        )}
+
         {!accessibilityEnabled && (
-          <Pressable style={styles.warn} onPress={() => FocusBlock?.openAccessibilitySettings()}>
+          <Pressable style={styles.warn} onPress={openAccessibility}>
             <Text style={styles.warnText}>
               ⚠ Ativa o serviço de acessibilidade para bloquear apps durante o foco
             </Text>
@@ -404,6 +477,58 @@ export default function TimerScreen({ navigation }: any) {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={taskPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTaskPickerOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Choose a task</Text>
+            <ScrollView style={styles.taskList}>
+              <Pressable
+                style={styles.taskOption}
+                onPress={() => {
+                  setSelectedTask(null);
+                  setTaskPickerOpen(false);
+                }}
+              >
+                <Text style={styles.taskOptionText}>No task</Text>
+              </Pressable>
+              {(tasksQuery.data?.data ?? []).map((task) => (
+                <Pressable
+                  key={task.id}
+                  style={styles.taskOption}
+                  onPress={() => {
+                    setSelectedTask(task);
+                    setTaskPickerOpen(false);
+                  }}
+                >
+                  <Text style={styles.taskOptionText} numberOfLines={1}>
+                    {task.title}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View style={styles.modalActions}>
+              <Pressable
+                style={styles.modalBtn}
+                onPress={() => setTaskPickerOpen(false)}
+              >
+                <Text style={styles.modalBtnText}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <AccessibilityConsentModal
+        visible={consentOpen}
+        onCancel={() => setConsentOpen(false)}
+        onAccept={acceptConsent}
+      />
     </SafeAreaView>
   );
 }
@@ -412,6 +537,30 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   container: { flexGrow: 1, padding: 24, alignItems: 'center', gap: 22 },
   presets: { flexDirection: 'row', gap: 8 },
+  metaBtn: {
+    width: '100%',
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  metaBtnDisabled: { opacity: 0.6 },
+  metaLabel: { color: COLORS.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.4 },
+  metaValue: { color: COLORS.text, fontSize: 13, marginTop: 2 },
+  noteInput: {
+    width: '100%',
+    minHeight: 54,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    padding: 12,
+    color: COLORS.text,
+    fontSize: 13,
+    textAlignVertical: 'top',
+  },
   presetChip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -524,6 +673,13 @@ const styles = StyleSheet.create({
   },
   modalHint: { color: COLORS.muted, fontSize: 12, marginTop: 6, textAlign: 'center' },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  taskList: { maxHeight: 260, marginTop: 12 },
+  taskOption: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  taskOptionText: { color: COLORS.text, fontSize: 14 },
   modalBtn: {
     flex: 1,
     paddingVertical: 10,

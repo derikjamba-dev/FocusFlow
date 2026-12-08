@@ -34,6 +34,16 @@ interface AppStore {
   clearTimer: () => void;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
+  theme: 'dark' | 'light' | 'system';
+  setTheme: (theme: 'dark' | 'light' | 'system') => void;
+  locale: 'en' | 'pt';
+  setLocale: (locale: 'en' | 'pt') => void;
+  notificationsEnabled: boolean;
+  setNotificationsEnabled: (enabled: boolean) => void;
+  defaultDuration: number;
+  setDefaultDuration: (seconds: number) => void;
+  hasOnboarded: boolean;
+  completeOnboarding: () => void;
 }
 
 export const useAppStore = create<AppStore>()(
@@ -70,6 +80,16 @@ export const useAppStore = create<AppStore>()(
       clearTimer: () => set({ timer: EMPTY_TIMER }),
       sidebarOpen: true,
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
+      theme: 'dark',
+      setTheme: (theme) => set({ theme }),
+      locale: 'en',
+      setLocale: (locale) => set({ locale }),
+      notificationsEnabled: true,
+      setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
+      defaultDuration: 25 * 60,
+      setDefaultDuration: (defaultDuration) => set({ defaultDuration }),
+      hasOnboarded: false,
+      completeOnboarding: () => set({ hasOnboarded: true }),
     }),
     {
       name: 'focusflow-app',
@@ -78,6 +98,11 @@ export const useAppStore = create<AppStore>()(
         activeSession: state.activeSession,
         timer: state.timer,
         selectedTask: state.selectedTask,
+        theme: state.theme,
+        locale: state.locale,
+        notificationsEnabled: state.notificationsEnabled,
+        defaultDuration: state.defaultDuration,
+        hasOnboarded: state.hasOnboarded,
       }),
     },
   ),

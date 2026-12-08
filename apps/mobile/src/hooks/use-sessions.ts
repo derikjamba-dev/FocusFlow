@@ -6,8 +6,12 @@ import {
   pauseSession,
   resumeSession,
   startSession,
+  updateSession,
 } from '../api/sessions';
-import type { SessionListParams } from '../api/sessions';
+import type {
+  CompleteSessionInput,
+  SessionListParams,
+} from '../api/sessions';
 import { useAppStore } from '../store/app-store';
 
 export const ACTIVE_SESSION_KEY = ['sessions', 'active'] as const;
@@ -60,13 +64,27 @@ export function useCompleteSession() {
   const qc = useQueryClient();
   const setActiveSession = useAppStore((s) => s.setActiveSession);
   return useMutation({
-    mutationFn: ({ id, completed = true }: { id: string; completed?: boolean }) =>
-      completeSession(id, completed),
+    mutationFn: ({ id, ...input }: { id: string } & CompleteSessionInput) =>
+      completeSession(id, input),
     onSuccess: () => {
       setActiveSession(null);
       qc.setQueryData(ACTIVE_SESSION_KEY, null);
       qc.invalidateQueries({ queryKey: ['sessions'] });
       qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+  });
+}
+
+export function useUpdateSession() {
+  const qc = useQueryClient();
+  const setActiveSession = useAppStore((s) => s.setActiveSession);
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) =>
+      updateSession(id, { note }),
+    onSuccess: (session) => {
+      setActiveSession(session);
+      qc.setQueryData(ACTIVE_SESSION_KEY, session);
+      qc.invalidateQueries({ queryKey: ['sessions'] });
     },
   });
 }

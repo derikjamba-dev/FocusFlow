@@ -13,6 +13,7 @@ import { register } from '@/shared/utils/metrics';
 import taskRoutes from '@/modules/tasks/task.routes';
 import sessionRoutes from '@/modules/sessions/session.routes';
 import statsRoutes from '@/modules/stats/stats.routes';
+import projectRoutes from '@/modules/projects/project.routes';
 
 export const app: Application = express();
 
@@ -163,6 +164,7 @@ const API_PREFIX = '/api/v1';
 app.use(`${API_PREFIX}/tasks`, taskRoutes);
 app.use(`${API_PREFIX}/sessions`, sessionRoutes);
 app.use(`${API_PREFIX}/stats`, statsRoutes);
+app.use(`${API_PREFIX}/projects`, projectRoutes);
 
 // Root endpoint
 app.get('/', (req: Request, res: Response) => {

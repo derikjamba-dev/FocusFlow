@@ -78,6 +78,11 @@ export default function SessionsScreen() {
                   {item.task?.title ?? 'No task'}
                 </Text>
                 <Text style={styles.rowSub}>{formatRelative(item.startedAt)}</Text>
+                {item.note ? (
+                  <Text style={styles.rowNote} numberOfLines={1}>
+                    {item.note}
+                  </Text>
+                ) : null}
               </View>
               <View style={styles.rowBadge}>
                 <Badge
@@ -175,6 +180,7 @@ const styles = StyleSheet.create({
   rowTaskWrap: { flex: 1 },
   rowTask: { color: COLORS.text, fontSize: 13, fontWeight: '500' },
   rowSub: { color: COLORS.muted, fontSize: 11, marginTop: 2 },
+  rowNote: { color: COLORS.muted, fontSize: 11, marginTop: 2, fontStyle: 'italic' },
   rowBadge: {},
   rowRight: { alignItems: 'flex-end' },
   rowDuration: { color: COLORS.text, fontSize: 12, fontVariant: ['tabular-nums'] },

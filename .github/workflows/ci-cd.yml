@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main, staging, develop]
+    branches: [main, staging, develop, Dev, dev]
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, Dev, dev]
 
 env:
   NODE_VERSION: '20'
@@ -53,7 +53,12 @@ jobs:
       
       - name: Install dependencies
         run: npm ci
-      
+
+      - name: Generate Prisma client
+        run: npm run prisma:generate --workspace=apps/api
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/focusflow_test
+
       - name: Lint
         run: npm run lint
       

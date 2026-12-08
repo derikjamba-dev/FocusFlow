@@ -156,8 +156,11 @@ export class SessionService {
 
     const accumulatedSeconds = this.focusedSeconds(session);
 
-    await prisma.focusSession.update({
-      where: { id: sessionId },
+    // Conditional update: if a concurrent pause/complete already happened the
+    // count is 0 and we must not overwrite the stored accumulated time with a
+    // stale value.
+    await prisma.focusSession.updateMany({
+      where: { id: sessionId, endedAt: null, pausedAt: null },
       data: {
         accumulatedSeconds,
         duration: accumulatedSeconds,
@@ -187,8 +190,8 @@ export class SessionService {
       return this.getSessionById(sessionId);
     }
 
-    await prisma.focusSession.update({
-      where: { id: sessionId },
+    await prisma.focusSession.updateMany({
+      where: { id: sessionId, endedAt: null, pausedAt: { not: null } },
       data: {
         pausedAt: null,
         lastResumedAt: new Date(),
@@ -216,29 +219,47 @@ export class SessionService {
     const duration = this.focusedSeconds(session);
     const endedAt = new Date();
 
-    const updatedSession = await prisma.focusSession.update({
-      where: { id: sessionId },
-      data: {
-        endedAt,
-        duration,
-        completed,
-        pausedAt: null,
-      },
-      include: TASK_SELECT,
-    });
-
-    if (session.taskId) {
-      await prisma.task.update({
-        where: { id: session.taskId },
+    // One transaction: close the session only if it is still open, bump the
+    // task counter and record the daily statistics. Two concurrent completes
+    // therefore cannot both count the same session.
+    const updatedSession = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.focusSession.updateMany({
+        where: { id: sessionId, endedAt: null },
         data: {
-          focusSessionsCount: { increment: 1 },
+          endedAt,
+          duration,
+          completed,
+          pausedAt: null,
         },
       });
+
+      if (count === 0) {
+        return null;
+      }
+
+      if (session.taskId) {
+        await tx.task.update({
+          where: { id: session.taskId },
+          data: {
+            focusSessionsCount: { increment: 1 },
+          },
+        });
+      }
+
+      await statsService.recordSessionCompleted(duration, endedAt, tx);
+
+      return tx.focusSession.findUnique({
+        where: { id: sessionId },
+        include: TASK_SELECT,
+      });
+    });
+
+    if (!updatedSession) {
+      throw new BadRequestError('Session already completed');
     }
 
-    await statsService.recordSessionCompleted(duration, endedAt);
-
     await this.invalidateSessionsCache();
+    await statsService.invalidateCache();
 
     return updatedSession;
   }

@@ -1,4 +1,5 @@
 import { taskRepository, GetTasksOptions, TASK_SORT_FIELDS } from './task.repository';
+import { prisma } from '@/shared/database/prisma';
 import { cacheService } from '@/shared/services/cache.service';
 import { NotFoundError } from '@/shared/utils/errors';
 import { taskCreated, taskCompleted } from '@/shared/utils/metrics';
@@ -80,7 +81,11 @@ export class TaskService {
   async updateTask(id: string, data: any) {
     const existing = await this.getTaskById(id);
 
-    const update: any = { ...data };
+    // `status` transitions are handled separately so the statistics update
+    // happens inside the same transaction (and only once, even under
+    // concurrent requests).
+    const { status: _status, ...fields } = data;
+    const update: any = { ...fields };
     if (data.dueDate !== undefined) {
       update.dueDate = data.dueDate ? new Date(data.dueDate) : null;
     }
@@ -90,22 +95,53 @@ export class TaskService {
     const becameActive =
       data.status === 'ACTIVE' && existing.status === 'COMPLETED';
 
-    if (becameCompleted) {
-      update.completedAt = new Date();
-    }
-    if (becameActive) {
-      update.completedAt = null;
-    }
+    let statsChange: 'completed' | 'uncompleted' | null = null;
 
-    await taskRepository.update(id, update);
+    await prisma.$transaction(async (tx) => {
+      if (becameCompleted) {
+        const { count } = await tx.task.updateMany({
+          where: { id, status: { not: 'COMPLETED' } },
+          data: { ...update, status: 'COMPLETED', completedAt: new Date() },
+        });
 
-    if (becameCompleted) {
-      await statsService.recordTaskCompleted();
+        if (count > 0) {
+          await statsService.recordTaskCompleted(new Date(), tx);
+          statsChange = 'completed';
+        } else {
+          // A concurrent request already completed it; still persist the
+          // non-status fields the client sent.
+          await tx.task.updateMany({ where: { id }, data: update });
+        }
+        return;
+      }
+
+      if (becameActive) {
+        const { count } = await tx.task.updateMany({
+          where: { id, status: 'COMPLETED' },
+          data: { ...update, status: 'ACTIVE', completedAt: null },
+        });
+
+        if (count > 0) {
+          await statsService.recordTaskUncompleted(
+            existing.completedAt ?? new Date(),
+            tx,
+          );
+          statsChange = 'uncompleted';
+        } else {
+          await tx.task.updateMany({ where: { id }, data: update });
+        }
+        return;
+      }
+
+      await tx.task.updateMany({ where: { id }, data: update });
+    });
+
+    if (statsChange === 'completed') {
       taskCompleted.inc();
-    } else if (becameActive) {
-      await statsService.recordTaskUncompleted(existing.completedAt ?? new Date());
     }
-
+    if (statsChange) {
+      await statsService.invalidateCache();
+    }
     await this.invalidateCaches();
 
     return this.getTaskById(id);
@@ -126,13 +162,26 @@ export class TaskService {
       return task;
     }
 
-    // Only the transition ACTIVE -> COMPLETED increments statistics, which
-    // keeps the operation idempotent under retries/concurrent requests.
-    const { count } = await taskRepository.complete(id);
+    // The conditional update makes this idempotent: only the request that
+    // actually flips ACTIVE -> COMPLETED records statistics, and both writes
+    // commit atomically.
+    const completed = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.task.updateMany({
+        where: { id, status: 'ACTIVE' },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
 
-    if (count > 0) {
-      await statsService.recordTaskCompleted();
+      if (count === 0) {
+        return false;
+      }
+
+      await statsService.recordTaskCompleted(new Date(), tx);
+      return true;
+    });
+
+    if (completed) {
       taskCompleted.inc();
+      await statsService.invalidateCache();
     }
 
     await this.invalidateCaches();

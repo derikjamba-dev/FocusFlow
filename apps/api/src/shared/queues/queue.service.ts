@@ -1,7 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
-import { localDateKey } from '../utils/date';
+import { statsService } from '@/modules/stats/stats.service';
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 
@@ -53,13 +53,15 @@ export function startWorkers(): void {
 
       switch (type) {
         case 'task-completed':
-          await updateDailyStats('task');
+          await statsService.recordTaskCompleted();
+          await statsService.invalidateCache();
           break;
         case 'session-completed':
-          await updateDailyStats('session', data.duration);
+          await statsService.recordSessionCompleted(data.duration);
+          await statsService.invalidateCache();
           break;
         case 'update-streak':
-          await calculateStreak();
+          await statsService.getStreak();
           break;
       }
 
@@ -92,84 +94,6 @@ export async function stopWorkers(): Promise<void> {
   analyticsWorker = null;
   notificationWorker = null;
   logger.info('All workers stopped');
-}
-
-// ============================================
-// HELPER FUNCTIONS
-// ============================================
-
-async function updateDailyStats(type: 'task' | 'session', duration?: number) {
-  const { prisma } = await import('../database/prisma');
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  await prisma.dailyStat.upsert({
-    where: {
-      date: today,
-    },
-    update: {
-      tasksCompleted: type === 'task' ? { increment: 1 } : undefined,
-      focusSessions: type === 'session' ? { increment: 1 } : undefined,
-      focusMinutes: type === 'session' && duration
-        ? { increment: Math.floor(duration / 60) }
-        : undefined,
-    },
-    create: {
-      date: today,
-      tasksCompleted: type === 'task' ? 1 : 0,
-      focusSessions: type === 'session' ? 1 : 0,
-      focusMinutes: type === 'session' && duration ? Math.floor(duration / 60) : 0,
-      streakCount: 0,
-    },
-  });
-
-  const { redis } = await import('../database/redis');
-  const dateStr = localDateKey(today);
-  await redis.del(`stats:${dateStr}`);
-  await redis.del('stats:streak');
-  await redis.del('stats:weekly');
-}
-
-async function calculateStreak() {
-  const { prisma } = await import('../database/prisma');
-
-  const stats = await prisma.dailyStat.findMany({
-    orderBy: { date: 'desc' },
-    take: 365,
-  });
-
-  if (stats.length === 0) return;
-
-  let currentStreak = 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  for (let i = 0; i < stats.length; i++) {
-    const statDate = new Date(stats[i].date);
-    statDate.setHours(0, 0, 0, 0);
-
-    const expectedDate = new Date(today);
-    expectedDate.setDate(today.getDate() - i);
-    expectedDate.setHours(0, 0, 0, 0);
-
-    if (statDate.getTime() !== expectedDate.getTime()) {
-      break;
-    }
-
-    if (stats[i].tasksCompleted > 0) {
-      currentStreak++;
-    } else {
-      break;
-    }
-  }
-
-  const todayStat = stats[0];
-  if (todayStat && new Date(todayStat.date).getTime() === today.getTime()) {
-    await prisma.dailyStat.update({
-      where: { id: todayStat.id },
-      data: { streakCount: currentStreak },
-    });
-  }
 }
 
 // ============================================

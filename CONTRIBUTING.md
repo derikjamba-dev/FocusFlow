@@ -19,6 +19,10 @@ npm run build
 
 `npm run type-check` and `npm test` run per workspace (`--if-present`).
 
+Unit tests mock Prisma/Redis, so `npm test` does not require any external
+service. CI (`.github/workflows/ci-cd.yml`) runs the same checks on `Dev`,
+`develop`, `staging` and `main`, generating the Prisma client first.
+
 ## Code conventions
 
 - TypeScript strict mode; avoid adding new `any` where a real type is easy.

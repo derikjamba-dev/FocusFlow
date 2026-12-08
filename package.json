@@ -17,7 +17,6 @@
     "build:web": "npm run build --workspace=apps/web",
     "test": "npm run test --workspaces --if-present",
     "test:unit": "npm run test --workspace=apps/api -- --coverage",
-    "test:integration": "jest --config jest.integration.config.js",
     "lint": "eslint . --ext .ts,.tsx",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "type-check": "npm run type-check --workspaces --if-present",

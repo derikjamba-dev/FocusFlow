@@ -208,17 +208,11 @@ SELECT * FROM daily_stats ORDER BY date DESC LIMIT 10;
 ### Run Tests
 
 ```bash
-# All tests
+# All tests (unit, no external services required)
 npm test
 
-# Unit tests only
+# Unit tests with coverage
 npm run test:unit
-
-# Integration tests
-npm run test:integration
-
-# With coverage
-npm run test:cov
 ```
 
 ### Manual API Testing

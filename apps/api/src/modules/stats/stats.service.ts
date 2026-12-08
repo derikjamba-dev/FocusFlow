@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/shared/database/prisma';
 import { cacheService } from '@/shared/services/cache.service';
 import {
@@ -10,6 +11,9 @@ import {
 } from '@/shared/utils/date';
 
 const STATS_CACHE_PREFIX = 'stats:v2:';
+
+/** Either the global Prisma client or a transaction client. */
+type DbClient = Prisma.TransactionClient;
 
 function sum(stats: Array<{ tasksCompleted: number; focusSessions: number; focusMinutes: number }>, key: 'tasksCompleted' | 'focusSessions' | 'focusMinutes') {
   return stats.reduce((acc, s) => acc + s[key], 0);
@@ -279,11 +283,17 @@ export class StatsService {
     await this.invalidateCache();
   }
 
-  /** Records a completed task on the given (local) day. */
-  async recordTaskCompleted(date: Date = new Date()) {
+  /**
+   * Records a completed task on the given (local) day.
+   *
+   * Pass a transaction client (`tx`) when this must commit atomically with
+   * the task update. Cache invalidation is the caller's responsibility so it
+   * only happens after the transaction commits.
+   */
+  async recordTaskCompleted(date: Date = new Date(), db: DbClient = prisma) {
     const dateKey = localDateKey(date);
 
-    await prisma.dailyStat.upsert({
+    await db.dailyStat.upsert({
       where: { date: dbDateFromKey(dateKey) },
       update: { tasksCompleted: { increment: 1 } },
       create: {
@@ -294,14 +304,12 @@ export class StatsService {
         streakCount: 0,
       },
     });
-
-    await this.invalidateCache();
   }
 
   /** Reverts a previously completed task (best effort, never below zero). */
-  async recordTaskUncompleted(date: Date = new Date()) {
+  async recordTaskUncompleted(date: Date = new Date(), db: DbClient = prisma) {
     const dateKey = localDateKey(date);
-    const row = await prisma.dailyStat.findUnique({
+    const row = await db.dailyStat.findUnique({
       where: { date: dbDateFromKey(dateKey) },
     });
 
@@ -309,20 +317,25 @@ export class StatsService {
       return;
     }
 
-    await prisma.dailyStat.update({
+    await db.dailyStat.update({
       where: { id: row.id },
       data: { tasksCompleted: { decrement: 1 } },
     });
-
-    await this.invalidateCache();
   }
 
-  /** Records a finished focus session (only actually focused seconds). */
-  async recordSessionCompleted(durationSeconds: number, date: Date = new Date()) {
+  /**
+   * Records a finished focus session (only actually focused seconds).
+   * Pass a transaction client when committing together with the session.
+   */
+  async recordSessionCompleted(
+    durationSeconds: number,
+    date: Date = new Date(),
+    db: DbClient = prisma,
+  ) {
     const dateKey = localDateKey(date);
     const minutes = Math.floor(Math.max(durationSeconds, 0) / 60);
 
-    await prisma.dailyStat.upsert({
+    await db.dailyStat.upsert({
       where: { date: dbDateFromKey(dateKey) },
       update: {
         focusSessions: { increment: 1 },
@@ -336,8 +349,6 @@ export class StatsService {
         streakCount: 0,
       },
     });
-
-    await this.invalidateCache();
   }
 }
 

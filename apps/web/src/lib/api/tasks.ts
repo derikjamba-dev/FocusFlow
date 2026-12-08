@@ -12,9 +12,24 @@ export interface Task {
   updatedAt: string;
 }
 
+export interface TaskListMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasMore?: boolean;
+}
+
+export interface TaskListResponse {
+  data: Task[];
+  meta: TaskListMeta;
+}
+
 export const taskApi = {
-  getTasks: (params?: any) =>
-    apiClient.get('/tasks', { params }),
+  getTasks: async (params?: any): Promise<TaskListResponse> => {
+    const res = await apiClient.get<TaskListResponse>('/tasks', { params });
+    return res.data;
+  },
 
   getNextTask: () =>
     apiClient.get('/tasks/next'),

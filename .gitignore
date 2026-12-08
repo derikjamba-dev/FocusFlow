@@ -1,4 +1,49 @@
+# Dependencies
 node_modules
+**/node_modules
+
+# Environment files
 .env
-docker-compose.yml
+.env.*
+!.env.example
+apps/web/.env.local
+
+# Local-only notes
 MIGRATION.md
+
+# Build output
+dist
+build
+**/dist
+**/build
+.next
+**/.next
+out
+coverage
+**/*.tsbuildinfo
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Gradle / Android build artifacts
+.gradle
+**/.gradle
+**/android/build
+**/android/app/build
+**/*.apk
+**/*.aab
+
+# Expo
+.expo
+**/.expo
+web-build
+
+# Editor / OS
+.idea
+.vscode
+.DS_Store
+Thumbs.db

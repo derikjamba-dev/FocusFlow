@@ -42,13 +42,21 @@ model FocusSession {
   taskId     String?
   startedAt  DateTime  @default(now())
   endedAt    DateTime?
-  duration   Int       // in seconds
+  duration   Int       // in seconds of actual focus time
   completed  Boolean   @default(false)
+
+  // Pause/resume support: `startedAt` is the original start, `lastResumedAt`
+  // is the last resume and `accumulatedSeconds` is the focus time banked
+  // before the current running segment.
+  lastResumedAt      DateTime?
+  pausedAt           DateTime?
+  accumulatedSeconds Int       @default(0)
 
   // Relationships
   task       Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
 
   @@index([startedAt])
+  @@index([endedAt])
   @@index([taskId])
   @@map("focus_sessions")
 }

@@ -1,8 +1,7 @@
 'use client';
-import { useStreak, useWeeklyStats, useMonthlyStats, useDailyStats } from '../../../lib/hooks/use-stats';
+import { useStreak, useWeeklyStats, useMonthlyStats } from '../../../lib/hooks/use-stats';
 import { useTasks } from '../../../lib/hooks/use-tasks';
 import { Card } from '../../../components/ui/Card';
-import { Spinner } from '../../../components/ui/Spinner';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -71,7 +70,6 @@ export default function AnalyticsPage() {
   const { data: streak } = useStreak();
   const { data: weekly } = useWeeklyStats();
   const { data: monthly } = useMonthlyStats();
-  const { data: daily } = useDailyStats();
   const { data: activeTasks } = useTasks({ status: 'ACTIVE', limit: 1 });
   const { data: doneTasks } = useTasks({ status: 'COMPLETED', limit: 1 });
 
@@ -102,7 +100,7 @@ export default function AnalyticsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <StatCard label="Avg Daily Focus" value={`${Math.round(avgDaily / 60 * 10) / 10}h`} sub="this month" color="text-purple2" />
         <StatCard label="Completion Rate" value={`${completionRate}%`} sub="all time" color="text-accent" />
-        <StatCard label="Best Streak" value={`${streak?.streak ?? 0}`} sub="days" color="text-amber" />
+        <StatCard label="Best Streak" value={`${streak?.bestStreak ?? streak?.streak ?? 0}`} sub="days" color="text-amber" />
         <StatCard label="Tasks Done" value={doneTasks?.total ?? 0} sub="all time" color="text-blue" />
       </div>
 

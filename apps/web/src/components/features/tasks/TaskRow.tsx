@@ -1,5 +1,4 @@
 'use client';
-import { useState } from 'react';
 import { Badge } from '../../ui/Badge';
 import { priorityLabel, formatRelative } from '../../../lib/utils';
 import type { Task } from '../../../lib/api/tasks';
@@ -12,7 +11,6 @@ interface TaskRowProps {
 }
 
 export function TaskRow({ task, onComplete, onDelete, compact }: TaskRowProps) {
-  const [hovering, setHovering] = useState(false);
   const done = task.status === 'COMPLETED';
   const overdue = !done && task.dueDate && new Date(task.dueDate) < new Date();
 
@@ -21,8 +19,6 @@ export function TaskRow({ task, onComplete, onDelete, compact }: TaskRowProps) {
   return (
     <div
       className="flex items-center gap-3 py-3 border-b border-border last:border-0 group"
-      onMouseEnter={() => setHovering(true)}
-      onMouseLeave={() => setHovering(false)}
     >
       {/* Checkbox */}
       <button

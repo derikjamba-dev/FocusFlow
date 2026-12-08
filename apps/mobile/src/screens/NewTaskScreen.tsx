@@ -37,11 +37,19 @@ export default function NewTaskScreen({ navigation, route }: NewTaskScreenProps)
       setError('Title is required');
       return;
     }
+    // Send the due date at local noon so the calendar day does not shift when
+    // the ISO timestamp is parsed in another timezone.
+    const dueDateIso = (() => {
+      if (!dueDate) return undefined;
+      const local = new Date(dueDate);
+      local.setHours(12, 0, 0, 0);
+      return local.toISOString();
+    })();
     create.mutate(
       {
         title: title.trim(),
         priority,
-        dueDate: dueDate ? dueDate.toISOString() : undefined,
+        dueDate: dueDateIso,
       },
       {
         onSuccess: () => {

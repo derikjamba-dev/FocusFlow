@@ -19,11 +19,46 @@ export class SessionController {
     }
   }
 
-  async completeSession(req: Request, res: Response, next: NextFunction) {
+  async getActiveSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const session = await sessionService.getActiveSession();
+
+      res.json({ data: session });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async pauseSession(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
 
-      const session = await sessionService.completeSession(id);
+      const session = await sessionService.pauseSession(id);
+
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resumeSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+
+      const session = await sessionService.resumeSession(id);
+
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async completeSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const completed = req.body?.completed !== false;
+
+      const session = await sessionService.completeSession(id, completed);
 
       focusSessionCompleted.inc();
 

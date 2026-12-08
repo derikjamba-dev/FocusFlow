@@ -1,20 +1,31 @@
-import { taskRepository, GetTasksOptions } from './task.repository';
+import { taskRepository, GetTasksOptions, TASK_SORT_FIELDS } from './task.repository';
 import { cacheService } from '@/shared/services/cache.service';
-import { queueService } from '@/shared/queues/queue.service';
 import { NotFoundError } from '@/shared/utils/errors';
 import { taskCreated, taskCompleted } from '@/shared/utils/metrics';
+import { statsService } from '@/modules/stats/stats.service';
 import { Priority } from '@prisma/client';
+
+function normalizeSortBy(sortBy?: string): string {
+  if (sortBy && (TASK_SORT_FIELDS as readonly string[]).includes(sortBy)) {
+    return sortBy;
+  }
+  return 'createdAt';
+}
 
 export class TaskService {
   async getTasks(options: GetTasksOptions) {
-    const cacheKey = `tasks:${JSON.stringify(options)}`;
+    const normalized: GetTasksOptions = {
+      ...options,
+      sortBy: normalizeSortBy(options.sortBy),
+    };
+    const cacheKey = `tasks:${JSON.stringify(normalized)}`;
 
     const cached = await cacheService.get(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const result = await taskRepository.findMany(options);
+    const result = await taskRepository.findMany(normalized);
 
     await cacheService.set(cacheKey, result, 300);
 
@@ -67,9 +78,33 @@ export class TaskService {
   }
 
   async updateTask(id: string, data: any) {
-    await this.getTaskById(id);
+    const existing = await this.getTaskById(id);
 
-    await taskRepository.update(id, data);
+    const update: any = { ...data };
+    if (data.dueDate !== undefined) {
+      update.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+    }
+
+    const becameCompleted =
+      data.status === 'COMPLETED' && existing.status !== 'COMPLETED';
+    const becameActive =
+      data.status === 'ACTIVE' && existing.status === 'COMPLETED';
+
+    if (becameCompleted) {
+      update.completedAt = new Date();
+    }
+    if (becameActive) {
+      update.completedAt = null;
+    }
+
+    await taskRepository.update(id, update);
+
+    if (becameCompleted) {
+      await statsService.recordTaskCompleted();
+      taskCompleted.inc();
+    } else if (becameActive) {
+      await statsService.recordTaskUncompleted(existing.completedAt ?? new Date());
+    }
 
     await this.invalidateCaches();
 
@@ -91,20 +126,16 @@ export class TaskService {
       return task;
     }
 
-    await taskRepository.complete(id);
+    // Only the transition ACTIVE -> COMPLETED increments statistics, which
+    // keeps the operation idempotent under retries/concurrent requests.
+    const { count } = await taskRepository.complete(id);
 
-    await queueService.addAnalyticsJob({
-      type: 'task-completed',
-      data: { taskId: id },
-    });
-
-    await queueService.addAnalyticsJob({
-      type: 'update-streak',
-    });
+    if (count > 0) {
+      await statsService.recordTaskCompleted();
+      taskCompleted.inc();
+    }
 
     await this.invalidateCaches();
-
-    taskCompleted.inc();
 
     return this.getTaskById(id);
   }

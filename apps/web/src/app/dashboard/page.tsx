@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useDailyStats, useStreak, useWeeklyStats } from '../../lib/hooks/use-stats';
 import { useTasks, useCompleteTask } from '../../lib/hooks/use-tasks';
-import { useSessions, useCompleteSession } from '../../lib/hooks/use-sessions';
+import { useSessions, useCompleteSession, useActiveSession } from '../../lib/hooks/use-sessions';
 import { useAppStore } from '../../store/app-store';
 import { FocusTimer } from '../../components/features/timer/FocusTimer';
 import { TaskRow } from '../../components/features/tasks/TaskRow';
@@ -10,7 +10,7 @@ import { TaskModal } from '../../components/features/tasks/TaskModal';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
-import { formatDuration, formatRelative, formatTime } from '../../lib/utils';
+import { formatDuration, formatRelative } from '../../lib/utils';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -49,6 +49,8 @@ export default function DashboardPage() {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const { activeSession } = useAppStore();
   const completeSession = useCompleteSession();
+  // Hydrate the persisted timer/banner from the server after a reload.
+  useActiveSession();
 
   const { data: daily, isLoading: dailyLoading } = useDailyStats();
   const { data: streakData } = useStreak();
@@ -73,7 +75,7 @@ export default function DashboardPage() {
             variant="ghost"
             size="sm"
             className="ml-auto text-muted hover:text-red"
-            onClick={() => completeSession.mutate(activeSession.id)}
+            onClick={() => completeSession.mutate({ id: activeSession.id, completed: false })}
           >
             End Session
           </Button>

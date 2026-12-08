@@ -1,5 +1,15 @@
 # 📡 FocusFlow API Documentation
 
+> **Note:** FocusFlow currently runs in **single-user / local** mode. The
+> `auth`/`users` endpoints described below are **not implemented yet** — they
+> are a planned multi-user extension. All current `tasks`, `sessions` and
+> `stats` endpoints operate on a single shared dataset without authentication.
+>
+> Implemented today: `/health`, `/health/ready`, `/metrics` (optional
+> `METRICS_TOKEN`), `/api/v1/tasks`, `/api/v1/sessions` (including
+> `/sessions/active`, `/sessions/:id/pause`, `/sessions/:id/resume`) and
+> `/api/v1/stats`.
+
 Base URL: `http://localhost:4000/api/v1` (development)  
 Production: `https://api.focusflow.com/api/v1`
 
@@ -232,12 +242,14 @@ Returns the next task to work on based on smart prioritization.
 ```json
 {
   "id": "cls123abc",
-  "userId": "clx123abc",
   "taskId": "clx456def",
   "startedAt": "2024-03-20T14:00:00.000Z",
   "endedAt": null,
   "duration": 0,
   "completed": false,
+  "pausedAt": null,
+  "lastResumedAt": "2024-03-20T14:00:00.000Z",
+  "accumulatedSeconds": 0,
   "task": {
     "id": "clx456def",
     "title": "Complete project proposal",
@@ -246,28 +258,55 @@ Returns the next task to work on based on smart prioritization.
 }
 ```
 
+Returns `409` if another session is already active. Sessions left open for
+longer than `SESSION_MAX_HOURS` (default 6) are auto-closed first.
+
+### Get Active Session
+
+**GET** `/sessions/active`
+
+**Response:** `200 OK`
+```json
+{ "data": { "id": "cls123abc", "endedAt": null, "pausedAt": null } }
+```
+
+Returns `{ "data": null }` when there is no open session.
+
+### Pause Session
+
+**POST** `/sessions/:id/pause`
+
+Accumulates focused seconds and stops counting time. Idempotent.
+
+### Resume Session
+
+**POST** `/sessions/:id/resume`
+
+Resumes counting focused seconds. Idempotent.
+
 ### Complete Session
 
 **POST** `/sessions/:id/complete`
 
-**Response:** `200 OK`
+**Request Body (optional):**
 ```json
-{
-  "id": "cls123abc",
-  "userId": "clx123abc",
-  "taskId": "clx456def",
-  "startedAt": "2024-03-20T14:00:00.000Z",
-  "endedAt": "2024-03-20T14:25:00.000Z",
-  "duration": 1500,
-  "completed": true
-}
+{ "completed": true }
 ```
+
+`completed: false` marks a stopped/interrupted session. `duration` contains
+only actually focused seconds (pauses excluded).
 
 ### Get Sessions
 
 **GET** `/sessions?page=1&limit=20&taskId=clx456def`
 
 **Response:** `200 OK`
+```json
+{
+  "data": [],
+  "meta": { "total": 0, "page": 1, "limit": 20, "totalPages": 0, "hasMore": false }
+}
+```
 
 ---
 
@@ -300,7 +339,8 @@ Returns the next task to work on based on smart prioritization.
 **Response:** `200 OK`
 ```json
 {
-  "streak": 12
+  "streak": 12,
+  "bestStreak": 21
 }
 ```
 
@@ -313,10 +353,15 @@ Returns the next task to work on based on smart prioritization.
 {
   "totalTasksCompleted": 28,
   "totalFocusSessions": 42,
+  "totalSessions": 42,
   "totalFocusMinutes": 1050,
+  "totalFocusHours": 17.5,
   "averageTasksPerDay": 4,
   "averageFocusMinutesPerDay": 150,
-  "dailyBreakdown": [...]
+  "days": [
+    { "date": "2024-03-14", "tasksCompleted": 3, "focusSessions": 5, "focusMinutes": 120, "streakCount": 12 }
+  ],
+  "dailyBreakdown": []
 }
 ```
 
@@ -325,6 +370,21 @@ Returns the next task to work on based on smart prioritization.
 **GET** `/stats/monthly?year=2024&month=3`
 
 **Response:** `200 OK`
+```json
+{
+  "year": 2024,
+  "month": 3,
+  "totalTasksCompleted": 90,
+  "totalFocusSessions": 120,
+  "totalSessions": 120,
+  "totalFocusMinutes": 3600,
+  "totalFocusHours": 60,
+  "productiveDays": 20,
+  "priorityBreakdown": { "LOW": 10, "MEDIUM": 40, "HIGH": 40 },
+  "days": [],
+  "dailyBreakdown": []
+}
+```
 
 ---
 

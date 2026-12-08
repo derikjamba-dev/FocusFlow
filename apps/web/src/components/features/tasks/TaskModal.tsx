@@ -23,7 +23,7 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
       {
         title: title.trim(),
         priority,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
+        dueDate: dueDate ? new Date(`${dueDate}T12:00:00`).toISOString() : undefined,
       },
       {
         onSuccess: () => {

@@ -16,9 +16,42 @@ import statsRoutes from '@/modules/stats/stats.routes';
 
 export const app: Application = express();
 
+// Behind Render/other reverse proxies, trust the first proxy hop so that
+// express-rate-limit sees the real client IP instead of the proxy IP.
+app.set('trust proxy', 1);
+
 // ── CORS — must be FIRST, before helmet and everything else ──────────────────
+// Restrict origins instead of reflecting every origin (`origin: true`).
+// Set CORS_ORIGINS to a comma-separated allowlist in production.
+const DEFAULT_ALLOWED_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:8081',
+  'http://127.0.0.1:8081',
+];
+
+function isOriginAllowed(origin: string): boolean {
+  const configured = (
+    process.env.CORS_ORIGINS ||
+    process.env.ALLOWED_ORIGINS ||
+    process.env.WEB_URL ||
+    ''
+  )
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const allowed = configured.length > 0 ? configured : DEFAULT_ALLOWED_ORIGINS;
+  return allowed.includes(origin);
+}
+
 const corsOptions: cors.CorsOptions = {
-  origin: true,
+  origin(origin, callback) {
+    // No Origin header = same-origin, curl, mobile WebView, server-to-server.
+    if (!origin) {
+      return callback(null, true);
+    }
+    return callback(null, isOriginAllowed(origin));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -32,9 +65,10 @@ app.options('*', cors(corsOptions));
 // Ensure CORS headers on every response including errors (fallback)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && !res.headersSent) {
+  if (origin && isOriginAllowed(origin) && !res.headersSent) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
   }
   if (req.method === 'OPTIONS' && !res.headersSent) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
@@ -106,8 +140,17 @@ app.get('/health/ready', async (req: Request, res: Response) => {
   }
 });
 
-// Metrics endpoint
+// Metrics endpoint (protect with METRICS_TOKEN when configured)
 app.get('/metrics', async (req: Request, res: Response) => {
+  const token = process.env.METRICS_TOKEN;
+  if (token) {
+    const provided = req.headers.authorization;
+    if (provided !== `Bearer ${token}`) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+  }
+
   res.set('Content-Type', register.contentType);
   res.end(await register.metrics());
 });

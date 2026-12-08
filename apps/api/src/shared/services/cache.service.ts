@@ -47,14 +47,34 @@ export class CacheService {
   }
 
   /**
-   * Invalidate all keys matching pattern
+   * Invalidate all keys matching pattern.
+   *
+   * Uses `SCAN` + `UNLINK` instead of `KEYS` + `DEL`: `KEYS` blocks Redis for
+   * the whole database while it walks every key, which is unacceptable in
+   * production. `SCAN` walks incrementally and `UNLINK` frees memory
+   * asynchronously.
    */
   async invalidatePattern(pattern: string): Promise<void> {
     try {
-      const keys = await redis.keys(pattern);
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redis.scan(
+          cursor,
+          'MATCH',
+          pattern,
+          'COUNT',
+          100,
+        );
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          // UNLINK may not exist on very old Redis; fall back to DEL.
+          try {
+            await redis.unlink(...keys);
+          } catch {
+            await redis.del(...keys);
+          }
+        }
+      } while (cursor !== '0');
     } catch (error) {
       logger.error('Cache invalidate pattern error:', error);
     }

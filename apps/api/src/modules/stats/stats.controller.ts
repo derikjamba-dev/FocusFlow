@@ -22,7 +22,7 @@ export class StatsController {
     try {
       const streak = await statsService.getStreak();
 
-      res.json({ streak });
+      res.json(streak);
     } catch (error) {
       next(error);
     }

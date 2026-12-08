@@ -1,6 +1,7 @@
 import { prisma } from '@/shared/database/prisma';
-import { redis } from '@/shared/database/redis';
-import { NotFoundError, BadRequestError } from '@/shared/utils/errors';
+import { cacheService } from '@/shared/services/cache.service';
+import { statsService } from '@/modules/stats/stats.service';
+import { NotFoundError, BadRequestError, ConflictError } from '@/shared/utils/errors';
 
 interface GetSessionsOptions {
   page: number;
@@ -8,7 +9,72 @@ interface GetSessionsOptions {
   taskId?: string;
 }
 
+interface SessionLike {
+  id: string;
+  taskId: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  pausedAt: Date | null;
+  lastResumedAt: Date | null;
+  accumulatedSeconds: number;
+}
+
+const TASK_SELECT = {
+  task: {
+    select: {
+      id: true,
+      title: true,
+      priority: true,
+    },
+  },
+} as const;
+
+/** Maximum time a running (or paused) session may stay open before it is auto-closed. */
+const MAX_SESSION_HOURS = Number(process.env.SESSION_MAX_HOURS || 6);
+
 export class SessionService {
+  private elapsedSeconds(session: SessionLike): number {
+    const from = session.lastResumedAt ?? session.startedAt;
+    return Math.max(0, Math.floor((Date.now() - new Date(from).getTime()) / 1000));
+  }
+
+  /** Total focused seconds for a session, excluding paused time. */
+  private focusedSeconds(session: SessionLike): number {
+    if (session.pausedAt || session.endedAt) {
+      return Math.max(0, session.accumulatedSeconds);
+    }
+    return session.accumulatedSeconds + this.elapsedSeconds(session);
+  }
+
+  /**
+   * A crashed browser/tab leaves an open session forever, which used to block
+   * every future session. Auto-close anything older than MAX_SESSION_HOURS.
+   */
+  private async expireIfStale(session: SessionLike): Promise<boolean> {
+    const reference =
+      session.pausedAt ?? session.lastResumedAt ?? session.startedAt;
+    const ageHours =
+      (Date.now() - new Date(reference).getTime()) / (1000 * 60 * 60);
+
+    if (ageHours < MAX_SESSION_HOURS) {
+      return false;
+    }
+
+    await prisma.focusSession.update({
+      where: { id: session.id },
+      data: {
+        endedAt: new Date(),
+        duration: this.focusedSeconds(session),
+        completed: false,
+        pausedAt: null,
+      },
+    });
+
+    await this.invalidateSessionsCache();
+
+    return true;
+  }
+
   async startSession(taskId?: string) {
     if (taskId) {
       const task = await prisma.task.findFirst({
@@ -25,38 +91,53 @@ export class SessionService {
     }
 
     const activeSession = await prisma.focusSession.findFirst({
-      where: {
-        endedAt: null,
-      },
+      where: { endedAt: null },
+      orderBy: { startedAt: 'desc' },
     });
 
     if (activeSession) {
-      throw new BadRequestError('An active session already exists');
+      const expired = await this.expireIfStale(activeSession);
+      if (!expired) {
+        throw new ConflictError('An active session already exists');
+      }
     }
 
+    const now = new Date();
     const session = await prisma.focusSession.create({
       data: {
         taskId,
-        startedAt: new Date(),
+        startedAt: now,
+        lastResumedAt: now,
         duration: 0,
       },
-      include: {
-        task: {
-          select: {
-            id: true,
-            title: true,
-            priority: true,
-          },
-        },
-      },
+      include: TASK_SELECT,
     });
 
-    await redis.del('sessions');
+    await this.invalidateSessionsCache();
 
     return session;
   }
 
-  async completeSession(sessionId: string) {
+  async getActiveSession() {
+    const activeSession = await prisma.focusSession.findFirst({
+      where: { endedAt: null },
+      orderBy: { startedAt: 'desc' },
+      include: TASK_SELECT,
+    });
+
+    if (!activeSession) {
+      return null;
+    }
+
+    if (await this.expireIfStale(activeSession)) {
+      return null;
+    }
+
+    // Never expose a running timer as if it were paused.
+    return activeSession;
+  }
+
+  async pauseSession(sessionId: string) {
     const session = await prisma.focusSession.findFirst({
       where: { id: sessionId },
     });
@@ -69,27 +150,81 @@ export class SessionService {
       throw new BadRequestError('Session already completed');
     }
 
-    const now = new Date();
-    const duration = Math.floor(
-      (now.getTime() - session.startedAt.getTime()) / 1000
-    );
+    if (session.pausedAt) {
+      return this.getSessionById(sessionId);
+    }
+
+    const accumulatedSeconds = this.focusedSeconds(session);
+
+    await prisma.focusSession.update({
+      where: { id: sessionId },
+      data: {
+        accumulatedSeconds,
+        duration: accumulatedSeconds,
+        pausedAt: new Date(),
+      },
+    });
+
+    await this.invalidateSessionsCache();
+
+    return this.getSessionById(sessionId);
+  }
+
+  async resumeSession(sessionId: string) {
+    const session = await prisma.focusSession.findFirst({
+      where: { id: sessionId },
+    });
+
+    if (!session) {
+      throw new NotFoundError('Session not found');
+    }
+
+    if (session.endedAt) {
+      throw new BadRequestError('Session already completed');
+    }
+
+    if (!session.pausedAt) {
+      return this.getSessionById(sessionId);
+    }
+
+    await prisma.focusSession.update({
+      where: { id: sessionId },
+      data: {
+        pausedAt: null,
+        lastResumedAt: new Date(),
+      },
+    });
+
+    await this.invalidateSessionsCache();
+
+    return this.getSessionById(sessionId);
+  }
+
+  async completeSession(sessionId: string, completed = true) {
+    const session = await prisma.focusSession.findFirst({
+      where: { id: sessionId },
+    });
+
+    if (!session) {
+      throw new NotFoundError('Session not found');
+    }
+
+    if (session.endedAt) {
+      throw new BadRequestError('Session already completed');
+    }
+
+    const duration = this.focusedSeconds(session);
+    const endedAt = new Date();
 
     const updatedSession = await prisma.focusSession.update({
       where: { id: sessionId },
       data: {
-        endedAt: now,
+        endedAt,
         duration,
-        completed: true,
+        completed,
+        pausedAt: null,
       },
-      include: {
-        task: {
-          select: {
-            id: true,
-            title: true,
-            priority: true,
-          },
-        },
-      },
+      include: TASK_SELECT,
     });
 
     if (session.taskId) {
@@ -101,26 +236,9 @@ export class SessionService {
       });
     }
 
-    const today = new Date().toISOString().split('T')[0];
-    await prisma.dailyStat.upsert({
-      where: {
-        date: new Date(today),
-      },
-      update: {
-        focusSessions: { increment: 1 },
-        focusMinutes: { increment: Math.floor(duration / 60) },
-      },
-      create: {
-        date: new Date(today),
-        focusSessions: 1,
-        focusMinutes: Math.floor(duration / 60),
-        tasksCompleted: 0,
-        streakCount: 0,
-      },
-    });
+    await statsService.recordSessionCompleted(duration, endedAt);
 
-    await redis.del('sessions');
-    await redis.del(`stats:${today}`);
+    await this.invalidateSessionsCache();
 
     return updatedSession;
   }
@@ -130,34 +248,26 @@ export class SessionService {
     const skip = (page - 1) * limit;
 
     const cacheKey = `sessions:${JSON.stringify(options)}`;
-    const cached = await redis.get(cacheKey);
+    const cached = await cacheService.get<any>(cacheKey);
     if (cached) {
-      return JSON.parse(cached);
+      return cached;
     }
+
+    const where = {
+      // Only finished sessions belong in the history list.
+      endedAt: { not: null },
+      ...(taskId && { taskId }),
+    };
 
     const [sessions, total] = await Promise.all([
       prisma.focusSession.findMany({
-        where: {
-          ...(taskId && { taskId }),
-        },
+        where,
         skip,
         take: limit,
         orderBy: { startedAt: 'desc' },
-        include: {
-          task: {
-            select: {
-              id: true,
-              title: true,
-              priority: true,
-            },
-          },
-        },
+        include: TASK_SELECT,
       }),
-      prisma.focusSession.count({
-        where: {
-          ...(taskId && { taskId }),
-        },
-      }),
+      prisma.focusSession.count({ where }),
     ]);
 
     const result = {
@@ -167,10 +277,11 @@ export class SessionService {
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+        hasMore: total > skip + limit,
       },
     };
 
-    await redis.setex(cacheKey, 60, JSON.stringify(result));
+    await cacheService.set(cacheKey, result, 60);
 
     return result;
   }
@@ -195,5 +306,9 @@ export class SessionService {
     }
 
     return session;
+  }
+
+  private async invalidateSessionsCache() {
+    await cacheService.invalidatePattern('sessions:*');
   }
 }

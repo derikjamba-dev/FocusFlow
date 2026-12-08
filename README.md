@@ -49,6 +49,13 @@ docker-compose down
 # Install dependencies
 npm install
 
+# Create local env files (Prisma reads apps/api/.env)
+cp .env.example .env
+cp .env.example apps/api/.env
+
+# Start only the database/cache (Docker Desktop must be running)
+docker compose up -d postgres redis
+
 # Setup database
 cd apps/api && npx prisma migrate dev
 
@@ -56,10 +63,15 @@ cd apps/api && npx prisma migrate dev
 npm run dev
 ```
 
+> If Prisma says `Environment variable not found: DATABASE_URL`, the file
+> `apps/api/.env` is missing. If it says `P1001: Can't reach database server`,
+> Postgres is not running yet — start Docker Desktop and run
+> `docker compose up -d postgres redis`.
+
 ## 📚 Documentation
 
 - [Architecture Overview](./docs/architecture.md)
-- [API Documentation](./docs/api.md)
+- [API Documentation](./docs/API.md)
 - [Deployment Guide](./docs/deployment.md)
 - [Mobile - Focus App Blocking](./docs/mobile-focus-block.md)
 

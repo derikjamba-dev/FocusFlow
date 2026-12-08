@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { taskController } from './task.controller';
 import { validateRequest } from '@/shared/middleware/validate';
 import { apiRateLimit, taskCreationLimit } from '@/shared/middleware/rate-limit';
-import { createTaskSchema, updateTaskSchema, taskIdSchema } from './task.validators';
+import { createTaskSchema, updateTaskSchema, taskIdSchema, taskQuerySchema } from './task.validators';
 
 const router: Router = Router();
 
 router.get(
   '/',
   apiRateLimit,
+  validateRequest(taskQuerySchema),
   taskController.getTasks.bind(taskController)
 );
 

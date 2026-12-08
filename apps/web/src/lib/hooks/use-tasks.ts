@@ -1,12 +1,41 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { taskApi } from '../api/tasks';
+import { taskApi, TaskListMeta, TaskListResponse, Task } from '../api/tasks';
 
+export interface NormalizedTaskList {
+  tasks: Task[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
+/**
+ * Normalizes the API envelope (`{ data, meta }`) into the shape used by the
+ * pages. Previously the pages read `data.tasks`, but the hook returned the
+ * raw envelope, so every list rendered empty.
+ */
 export function useTasks(params?: any) {
-  return useQuery({
+  return useQuery<NormalizedTaskList>({
     queryKey: ['tasks', params],
     queryFn: async () => {
-      const { data } = await taskApi.getTasks(params);
-      return data;
+      const response: TaskListResponse = await taskApi.getTasks(params);
+      const meta: TaskListMeta = response.meta ?? {
+        total: response.data?.length ?? 0,
+        page: params?.page ?? 1,
+        limit: params?.limit ?? 20,
+        totalPages: 1,
+        hasMore: false,
+      };
+
+      return {
+        tasks: response.data ?? [],
+        total: meta.total,
+        page: meta.page,
+        limit: meta.limit,
+        totalPages: meta.totalPages,
+        hasMore: Boolean(meta.hasMore),
+      };
     },
     staleTime: 30000,
   });
@@ -41,6 +70,7 @@ export function useDeleteTask() {
     mutationFn: (id: string) => taskApi.deleteTask(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
     },
   });
 }

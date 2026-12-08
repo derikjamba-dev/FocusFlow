@@ -1,2 +1,0 @@
-int string focusflow_accessibility_description 0x0
-int xml focusflow_accessibility_config 0x0

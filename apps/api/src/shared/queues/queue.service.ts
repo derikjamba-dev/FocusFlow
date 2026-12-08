@@ -1,6 +1,7 @@
-import { Queue, Worker, QueueEvents } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
+import { localDateKey } from '../utils/date';
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 
@@ -29,7 +30,7 @@ export function startWorkers(): void {
   emailWorker = new Worker(
     'email',
     async (job) => {
-      const { to, subject, template, data } = job.data;
+      const { to, subject, template: _template, data: _data } = job.data;
       logger.info('Processing email job', { to, subject });
       logger.info('Email sent successfully', { to });
     },
@@ -74,7 +75,7 @@ export function startWorkers(): void {
   notificationWorker = new Worker(
     'notification',
     async (job) => {
-      const { type, data } = job.data;
+      const { type, data: _data } = job.data;
       logger.info('Processing notification job', { type });
       logger.info('Notification sent', { type });
     },
@@ -123,7 +124,7 @@ async function updateDailyStats(type: 'task' | 'session', duration?: number) {
   });
 
   const { redis } = await import('../database/redis');
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = localDateKey(today);
   await redis.del(`stats:${dateStr}`);
   await redis.del('stats:streak');
   await redis.del('stats:weekly');

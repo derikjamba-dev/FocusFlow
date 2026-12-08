@@ -26,7 +26,7 @@ function initialColor(packageName: string): string {
   return AVATAR_COLORS[sum % AVATAR_COLORS.length];
 }
 
-export default function BlocklistScreen({ navigation }: any) {
+export default function BlocklistScreen() {
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [blocked, setBlocked] = useState<Map<string, BlockedApp>>(new Map());
   const [loading, setLoading] = useState(true);

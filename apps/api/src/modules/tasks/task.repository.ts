@@ -1,5 +1,6 @@
 import { prisma } from '@/shared/database/prisma';
 import { Priority, TaskStatus } from '@prisma/client';
+import { startOfLocalDay } from '@/shared/utils/date';
 
 export interface GetTasksOptions {
   page: number;
@@ -9,28 +10,41 @@ export interface GetTasksOptions {
   sortBy?: string;
 }
 
+/** Columns that clients are allowed to sort by (prevents arbitrary Prisma paths). */
+export const TASK_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'dueDate',
+  'priority',
+  'title',
+  'completedAt',
+] as const;
+
 export class TaskRepository {
   async findNextTask() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = startOfLocalDay();
 
+    // NOTE: column identifiers must be quoted, otherwise Postgres lowercases
+    // them (`dueDate` -> `duedate`) and the query fails. `dueDate` is a
+    // timestamp, so compare against a Date, not a string.
     const task = await prisma.$queryRaw<any[]>`
-      SELECT * FROM tasks
-      WHERE status = 'ACTIVE'
+      SELECT * FROM "tasks"
+      WHERE "status" = 'ACTIVE'
       ORDER BY
         CASE
-          WHEN due_date IS NOT NULL AND due_date < ${today} THEN 0
+          WHEN "dueDate" IS NOT NULL AND "dueDate" < ${today} THEN 0
           ELSE 1
         END,
-        CASE priority
+        CASE "priority"
           WHEN 'HIGH' THEN 0
           WHEN 'MEDIUM' THEN 1
           WHEN 'LOW' THEN 2
         END,
         CASE
-          WHEN due_date IS NOT NULL THEN due_date
-          ELSE '9999-12-31'
+          WHEN "dueDate" IS NOT NULL THEN "dueDate"
+          ELSE '9999-12-31'::timestamp
         END,
-        created_at ASC
+        "createdAt" ASC
       LIMIT 1
     `;
 
@@ -42,7 +56,12 @@ export class TaskRepository {
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (status) where.status = status;
+    // Soft-deleted tasks must never leak into "All" (or any) listing.
+    if (status) {
+      where.status = status;
+    } else {
+      where.status = { not: 'DELETED' };
+    }
     if (priority) where.priority = priority;
 
     const [tasks, total] = await Promise.all([
@@ -115,8 +134,7 @@ export class TaskRepository {
   }
 
   async getCompletedToday() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = startOfLocalDay();
 
     return prisma.task.findMany({
       where: {
@@ -130,7 +148,7 @@ export class TaskRepository {
   }
 
   async getOverdue() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = startOfLocalDay();
 
     return prisma.task.findMany({
       where: {

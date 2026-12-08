@@ -8,6 +8,9 @@ export interface FocusSession {
   endedAt?: string | null;
   duration: number;
   completed: boolean;
+  pausedAt?: string | null;
+  lastResumedAt?: string | null;
+  accumulatedSeconds?: number;
   task?: { id: string; title: string; priority: string };
 }
 
@@ -29,9 +32,29 @@ export async function startSession(taskId?: string): Promise<FocusSession> {
   return res.data;
 }
 
-export async function completeSession(id: string): Promise<FocusSession> {
-  const res = await apiClient.post<FocusSession>(`/sessions/${id}/complete`);
+export async function completeSession(
+  id: string,
+  completed = true,
+): Promise<FocusSession> {
+  const res = await apiClient.post<FocusSession>(`/sessions/${id}/complete`, {
+    completed,
+  });
   return res.data;
+}
+
+export async function pauseSession(id: string): Promise<FocusSession> {
+  const res = await apiClient.post<FocusSession>(`/sessions/${id}/pause`);
+  return res.data;
+}
+
+export async function resumeSession(id: string): Promise<FocusSession> {
+  const res = await apiClient.post<FocusSession>(`/sessions/${id}/resume`);
+  return res.data;
+}
+
+export async function getActiveSession(): Promise<FocusSession | null> {
+  const res = await apiClient.get<{ data: FocusSession | null }>('/sessions/active');
+  return res.data?.data ?? null;
 }
 
 export async function getSessions(params?: SessionListParams): Promise<SessionListResponse> {

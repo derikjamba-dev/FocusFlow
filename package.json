@@ -12,19 +12,23 @@
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:mobile": "npm run start --workspace=apps/mobile",
-    "build": "npm run build --workspaces",
+    "build": "npm run build --workspaces --if-present",
     "build:api": "npm run build --workspace=apps/api",
     "build:web": "npm run build --workspace=apps/web",
-    "test": "npm run test --workspaces",
-    "test:unit": "jest --coverage",
+    "test": "npm run test --workspaces --if-present",
+    "test:unit": "npm run test --workspace=apps/api -- --coverage",
     "test:integration": "jest --config jest.integration.config.js",
     "lint": "eslint . --ext .ts,.tsx",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
-    "type-check": "tsc --noEmit",
+    "type-check": "npm run type-check --workspaces --if-present",
     "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f"
+    "docker:logs": "docker-compose logs -f",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose stop postgres redis",
+    "db:migrate": "npm run prisma:migrate --workspace=apps/api",
+    "db:generate": "npm run prisma:generate --workspace=apps/api"
   },
   "devDependencies": {
     "@types/jest": "^29.5.11",
@@ -41,9 +45,5 @@
   "engines": {
     "node": ">=20.0.0",
     "npm": ">=10.0.0"
-  },
-  "dependencies": {
-    "express-xss-sanitizer": "2.0.1",
-    "next": "14.2.35"
   }
 }

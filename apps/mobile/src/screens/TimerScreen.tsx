@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import beepWav from '../../assets/beep.wav';
-import { useCompleteSession, useStartSession } from '../hooks/use-sessions';
+import { useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession } from '../hooks/use-sessions';
 import { useAppStore } from '../store/app-store';
 import { FocusBlock, GRACE_SECONDS, UNLOCK_LIMIT } from '../modules/focusBlock';
 import type { BlockState } from '../modules/focusBlock';
@@ -49,10 +49,27 @@ export default function TimerScreen({ navigation }: any) {
 
   const activeSession = useAppStore((s) => s.activeSession);
   const startSession = useStartSession();
+  const pauseSession = usePauseSession();
+  const resumeSession = useResumeSession();
   const completeSession = useCompleteSession();
+  const activeSessionQuery = useActiveSession();
 
   const endAtRef = useRef<number>(0);
   const playerRef = useRef<any>(null);
+  const restoredRef = useRef(false);
+
+  // If the app was killed while a session was running, pause it once on
+  // restore instead of letting the server keep counting idle time.
+  useEffect(() => {
+    if (restoredRef.current || !activeSessionQuery.isSuccess) {
+      return;
+    }
+    restoredRef.current = true;
+    const session = activeSessionQuery.data;
+    if (session && !session.pausedAt) {
+      pauseSession.mutate(session.id);
+    }
+  }, [activeSessionQuery.isSuccess, activeSessionQuery.data, pauseSession]);
 
   const selected = BASE_PRESETS[modeIdx];
   const total =
@@ -137,7 +154,7 @@ export default function TimerScreen({ navigation }: any) {
         stopBlocking();
         playAlarm();
         if (activeSession) {
-          completeSession.mutate(activeSession.id);
+          completeSession.mutate({ id: activeSession.id, completed: true });
         }
       }
     }, 250);
@@ -148,14 +165,44 @@ export default function TimerScreen({ navigation }: any) {
     setRunning(false);
     stopBlocking();
     if (activeSession) {
-      completeSession.mutate(activeSession.id);
+      completeSession.mutate({ id: activeSession.id, completed: false });
     }
     setRemaining(total);
   }, [activeSession, completeSession, stopBlocking, total]);
 
+  const startBlocking = useCallback(async () => {
+    const blocked = await getBlocklist();
+    if (blocked.length > 0 && FocusBlock) {
+      if (accessibilityEnabled) {
+        FocusBlock.startBlocking(
+          blocked.map((a) => a.packageName),
+          { graceSeconds: GRACE_SECONDS, unlockLimit: UNLOCK_LIMIT },
+        );
+      } else {
+        setAccessibilityEnabled(false);
+        Alert.alert(
+          'Acessibilidade desativada',
+          'Ativa o serviço de acessibilidade para bloquear apps durante o modo foco.',
+        );
+      }
+    }
+  }, [accessibilityEnabled]);
+
   const handleToggle = useCallback(async () => {
+    // Pause: stop the countdown locally AND on the server so paused time is
+    // not recorded as focus time.
     if (running) {
-      handleStop();
+      const left = Math.max(0, Math.round((endAtRef.current - Date.now()) / 1000));
+      setRunning(false);
+      stopBlocking();
+      setRemaining(left);
+      if (activeSession) {
+        try {
+          await pauseSession.mutateAsync(activeSession.id);
+        } catch {
+          Alert.alert('Erro', 'Não foi possível pausar a sessão.');
+        }
+      }
       return;
     }
 
@@ -165,36 +212,44 @@ export default function TimerScreen({ navigation }: any) {
           await startSession.mutateAsync(undefined);
         } catch (err) {
           const detail = axios.isAxiosError(err)
-            ? (err.response?.data?.message as string | undefined) || err.message
+            ? (err.response?.data?.error as string | undefined) ||
+              (err.response?.data?.message as string | undefined) ||
+              err.message
             : 'Não foi possível iniciar a sessão de foco.';
           Alert.alert('Não foi possível iniciar a sessão', detail);
+          return;
+        }
+      } else if (activeSession.pausedAt) {
+        try {
+          await resumeSession.mutateAsync(activeSession.id);
+        } catch {
+          Alert.alert('Erro', 'Não foi possível retomar a sessão.');
+          return;
         }
       }
 
-      const blocked = await getBlocklist();
-      if (blocked.length > 0 && FocusBlock) {
-        if (accessibilityEnabled) {
-          FocusBlock.startBlocking(
-            blocked.map((a) => a.packageName),
-            { graceSeconds: GRACE_SECONDS, unlockLimit: UNLOCK_LIMIT },
-          );
-        } else {
-          setAccessibilityEnabled(false);
-          Alert.alert(
-            'Acessibilidade desativada',
-            'Ativa o serviço de acessibilidade para bloquear apps durante o modo foco.',
-          );
-        }
-      }
+      await startBlocking();
 
-      endAtRef.current = Date.now() + total * 1000;
-      setRemaining(total);
+      const remainingSeconds = remaining > 0 ? remaining : total;
+      endAtRef.current = Date.now() + remainingSeconds * 1000;
+      setRemaining(remainingSeconds);
       setRunning(true);
       refreshBlockState();
     } catch {
       Alert.alert('Erro', 'Não foi possível iniciar a sessão de foco.');
     }
-  }, [running, activeSession, startSession, total, accessibilityEnabled, handleStop, refreshBlockState]);
+  }, [
+    running,
+    activeSession,
+    startSession,
+    pauseSession,
+    resumeSession,
+    remaining,
+    total,
+    stopBlocking,
+    startBlocking,
+    refreshBlockState,
+  ]);
 
   const selectPreset = (idx: number) => {
     if (running || activeSession) {

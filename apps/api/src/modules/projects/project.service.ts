@@ -22,7 +22,15 @@ export class ProjectService {
     }));
   }
 
-  async create(data: { name: string; color?: string }) {
+  async create(data: { id?: string; name: string; color?: string }) {
+    // Client-generated UUID: a replayed create returns the existing project.
+    if (data.id) {
+      const byId = await prisma.project.findUnique({ where: { id: data.id } });
+      if (byId) {
+        return byId;
+      }
+    }
+
     const existing = await prisma.project.findUnique({ where: { name: data.name } });
     if (existing) {
       throw new ConflictError('A project with this name already exists');
@@ -30,6 +38,7 @@ export class ProjectService {
 
     return prisma.project.create({
       data: {
+        id: data.id,
         name: data.name,
         color: data.color,
       },

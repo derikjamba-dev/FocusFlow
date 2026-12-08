@@ -4,9 +4,23 @@ import { projectApi } from '../api/projects';
 import type {
   BulkTaskInput,
   CreateProjectInput,
+  CreateTaskInput,
+  Project,
   ReorderTasksInput,
+  TaskPriority,
   UpdateTaskInput,
 } from '@focusflow/types';
+import { mutateWithOffline } from '../offline/mutations';
+import { newId } from '../offline/queue';
+import {
+  addTaskToList,
+  findProject,
+  findTask,
+  makeOptimisticTask,
+  rememberDeletedTask,
+  takeDeletedTask,
+  updateTaskLists,
+} from '../offline/cache';
 
 export interface NormalizedTaskList {
   tasks: Task[];
@@ -63,8 +77,39 @@ export function useCreateTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: any) => taskApi.createTask(data),
-    onSuccess: () => {
+    mutationFn: async (data: CreateTaskInput) => {
+      const id = data.id ?? newId();
+      const payload = { ...data, id };
+      const project = data.projectId ? findProject(queryClient, data.projectId) : undefined;
+      const optimistic = makeOptimisticTask(
+        {
+          id,
+          title: data.title,
+          description: data.description,
+          dueDate: data.dueDate,
+          priority: data.priority as TaskPriority | undefined,
+          tags: data.tags,
+          projectId: data.projectId,
+          parentId: data.parentId,
+          recurrence: data.recurrence as Task['recurrence'],
+        },
+        project,
+      );
+
+      return mutateWithOffline(
+        { method: 'POST', url: '/tasks', data: payload, label: 'Create task' },
+        async () => {
+          const response = await taskApi.createTask(payload);
+          return { queued: false, task: response.data.data };
+        },
+        () => ({ queued: true, task: optimistic }),
+      );
+    },
+    onSuccess: (result) => {
+      if (result.queued) {
+        addTaskToList(queryClient, result.task);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
@@ -74,8 +119,24 @@ export function useDeleteTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => taskApi.deleteTask(id),
-    onSuccess: () => {
+    mutationFn: async (id: string) => {
+      const existing = findTask(queryClient, id);
+      if (existing) rememberDeletedTask(existing);
+
+      return mutateWithOffline(
+        { method: 'DELETE', url: `/tasks/${id}`, label: 'Delete task' },
+        async () => {
+          await taskApi.deleteTask(id);
+          return { queued: false };
+        },
+        () => ({ queued: true }),
+      );
+    },
+    onSuccess: (result, id) => {
+      if (result.queued) {
+        updateTaskLists(queryClient, (tasks) => tasks.filter((task) => task.id !== id));
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     },
@@ -86,8 +147,23 @@ export function useRestoreTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => taskApi.restoreTask(id),
-    onSuccess: () => {
+    mutationFn: async (id: string) => {
+      const existing = takeDeletedTask(id);
+
+      return mutateWithOffline(
+        { method: 'POST', url: `/tasks/${id}/restore`, label: 'Restore task' },
+        async () => {
+          const response = await taskApi.restoreTask(id);
+          return { queued: false, task: response.data.data };
+        },
+        () => ({ queued: true, task: existing }),
+      );
+    },
+    onSuccess: (result) => {
+      if (result.queued) {
+        if (result.task) addTaskToList(queryClient, result.task);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     },
@@ -98,9 +174,45 @@ export function useUpdateTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdateTaskInput }) =>
-      taskApi.updateTask(id, data),
-    onSuccess: () => {
+    mutationFn: async ({ id, data }: { id: string; data: UpdateTaskInput }) => {
+      const existing = findTask(queryClient, id);
+      const project =
+        data.projectId !== undefined && data.projectId !== null
+          ? findProject(queryClient, data.projectId)
+          : undefined;
+      const optimistic = existing
+        ? {
+            ...existing,
+            ...data,
+            dueDate: data.dueDate !== undefined ? data.dueDate : existing.dueDate,
+            updatedAt: new Date().toISOString(),
+            project:
+              data.projectId !== undefined
+                ? project
+                  ? { id: project.id, name: project.name, color: project.color }
+                  : null
+                : existing.project,
+          }
+        : undefined;
+
+      return mutateWithOffline<{ queued: boolean; task?: Task }>(
+        { method: 'PATCH', url: `/tasks/${id}`, data, label: 'Update task' },
+        async () => {
+          const response = await taskApi.updateTask(id, data);
+          return { queued: false, task: response.data.data };
+        },
+        () => ({ queued: true, task: optimistic }),
+      );
+    },
+    onSuccess: (result, { id }) => {
+      if (result.queued) {
+        if (result.task) {
+          updateTaskLists(queryClient, (tasks) =>
+            tasks.map((task) => (task.id === id ? (result.task as Task) : task)),
+          );
+        }
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     },
@@ -111,8 +223,47 @@ export function useBulkTasks() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: BulkTaskInput) => taskApi.bulkTasks(data),
-    onSuccess: () => {
+    mutationFn: async (data: BulkTaskInput) => {
+      if (data.action === 'DELETE') {
+        for (const id of data.ids) {
+          const task = findTask(queryClient, id);
+          if (task) rememberDeletedTask(task);
+        }
+      }
+
+      return mutateWithOffline(
+        { method: 'POST', url: '/tasks/bulk', data, label: 'Update tasks' },
+        async () => {
+          const response = await taskApi.bulkTasks(data);
+          return { queued: false, count: response.data.count };
+        },
+        () => ({ queued: true, count: data.ids.length }),
+      );
+    },
+    onSuccess: (result, data) => {
+      if (result.queued) {
+        if (data.action === 'DELETE') {
+          updateTaskLists(queryClient, (tasks) =>
+            tasks.filter((task) => !data.ids.includes(task.id)),
+          );
+        } else if (data.action === 'COMPLETE') {
+          updateTaskLists(queryClient, (tasks) =>
+            tasks.map((task) =>
+              data.ids.includes(task.id)
+                ? { ...task, status: 'COMPLETED', completedAt: new Date().toISOString() }
+                : task,
+            ),
+          );
+        } else {
+          updateTaskLists(queryClient, (tasks) => {
+            const restored = data.ids
+              .map((id) => takeDeletedTask(id))
+              .filter((task): task is Task => Boolean(task));
+            return [...restored, ...tasks.filter((task) => !data.ids.includes(task.id))];
+          });
+        }
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     },
@@ -123,8 +274,25 @@ export function useReorderTasks() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: ReorderTasksInput) => taskApi.reorderTasks(data),
-    onSuccess: () => {
+    mutationFn: async (data: ReorderTasksInput) =>
+      mutateWithOffline(
+        { method: 'POST', url: '/tasks/reorder', data, label: 'Reorder tasks' },
+        async () => {
+          await taskApi.reorderTasks(data);
+          return { queued: false };
+        },
+        () => ({ queued: true }),
+      ),
+    onSuccess: (result, data) => {
+      if (result.queued) {
+        const position = new Map(data.ids.map((id, index) => [id, index]));
+        updateTaskLists(queryClient, (tasks) =>
+          [...tasks].sort(
+            (a, b) => (position.get(a.id) ?? 999) - (position.get(b.id) ?? 999),
+          ),
+        );
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
@@ -142,8 +310,36 @@ export function useCreateProject() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: CreateProjectInput) => projectApi.create(data),
-    onSuccess: () => {
+    mutationFn: async (data: CreateProjectInput) => {
+      const id = data.id ?? newId();
+      const payload = { ...data, id };
+      const now = new Date().toISOString();
+      const optimistic = {
+        id,
+        name: data.name,
+        color: data.color ?? '#7c6af7',
+        createdAt: now,
+        updatedAt: now,
+        taskCount: 0,
+      };
+
+      return mutateWithOffline(
+        { method: 'POST', url: '/projects', data: payload, label: 'Create project' },
+        async () => {
+          const response = await projectApi.create(payload);
+          return { queued: false, project: response.data.data };
+        },
+        () => ({ queued: true, project: optimistic }),
+      );
+    },
+    onSuccess: (result) => {
+      if (result.queued) {
+        queryClient.setQueryData(['projects'], (old: Project[] | undefined) => [
+          ...(old ?? []),
+          result.project,
+        ]);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
   });
@@ -153,8 +349,36 @@ export function useCompleteTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => taskApi.completeTask(id),
-    onSuccess: () => {
+    mutationFn: async (id: string) => {
+      const existing = findTask(queryClient, id);
+
+      return mutateWithOffline<{ queued: boolean; task?: Task }>(
+        { method: 'POST', url: `/tasks/${id}/complete`, label: 'Complete task' },
+        async () => {
+          const response = await taskApi.completeTask(id);
+          return { queued: false, task: response.data.data };
+        },
+        () => ({
+          queued: true,
+          task: existing
+            ? {
+                ...existing,
+                status: 'COMPLETED' as const,
+                completedAt: new Date().toISOString(),
+              }
+            : undefined,
+        }),
+      );
+    },
+    onSuccess: (result, id) => {
+      if (result.queued) {
+        if (result.task) {
+          updateTaskLists(queryClient, (tasks) =>
+            tasks.map((task) => (task.id === id ? (result.task as Task) : task)),
+          );
+        }
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     },

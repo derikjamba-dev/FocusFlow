@@ -60,6 +60,7 @@ export class TaskService {
   }
 
   async createTask(data: {
+    id?: string;
     title: string;
     description?: string;
     dueDate?: string;
@@ -69,7 +70,18 @@ export class TaskService {
     parentId?: string;
     recurrence?: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
   }) {
+    // Offline-created tasks arrive with a client-generated UUID. If a previous
+    // attempt reached the server but its response was lost, replaying the
+    // request must not fail with a unique-constraint error.
+    if (data.id) {
+      const existing = await taskRepository.findById(data.id);
+      if (existing) {
+        return existing;
+      }
+    }
+
     const task = await taskRepository.create({
+      id: data.id,
       title: data.title,
       description: data.description,
       dueDate: data.dueDate ? new Date(data.dueDate) : undefined,

@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+// Server IDs are cuids, but offline-created tasks use client-generated UUIDs.
+// Accept both everywhere an ID crosses the API boundary.
+export const identifierSchema = z.string().min(1).max(64);
+
 // ============================================
 // PRIMITIVES
 // ============================================
@@ -36,6 +40,8 @@ export const projectSchema = z.object({
 });
 
 export const createProjectBodySchema = z.object({
+  /** Optional client-generated UUID so offline-created projects keep their ID. */
+  id: z.string().uuid().optional(),
   name: z.string().min(1).max(60).trim(),
   color: z
     .string()
@@ -94,13 +100,15 @@ const tagsSchema = z
   .max(10, 'A task can have at most 10 tags');
 
 export const createTaskBodySchema = z.object({
+  /** Optional client-generated UUID so offline-created tasks keep their ID. */
+  id: z.string().uuid().optional(),
   title: z.string().min(1, 'Title is required').max(200, 'Title is too long').trim(),
   description: z.string().max(4000).optional(),
   dueDate: z.string().datetime().optional(),
   priority: taskPrioritySchema.default('MEDIUM'),
   tags: tagsSchema.optional(),
-  projectId: z.string().cuid().optional(),
-  parentId: z.string().cuid().optional(),
+  projectId: identifierSchema.optional(),
+  parentId: identifierSchema.optional(),
   recurrence: recurrenceSchema.optional(),
 });
 
@@ -111,8 +119,8 @@ export const updateTaskBodySchema = z.object({
   priority: taskPrioritySchema.optional(),
   status: z.enum(['ACTIVE', 'COMPLETED']).optional(),
   tags: tagsSchema.optional(),
-  projectId: z.string().cuid().nullable().optional(),
-  parentId: z.string().cuid().nullable().optional(),
+  projectId: identifierSchema.nullable().optional(),
+  parentId: identifierSchema.nullable().optional(),
   recurrence: recurrenceSchema.optional(),
   sortOrder: z.number().int().min(0).optional(),
 });
@@ -122,18 +130,18 @@ export const taskQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: taskStatusSchema.optional(),
   priority: taskPrioritySchema.optional(),
-  projectId: z.string().cuid().optional(),
+  projectId: identifierSchema.optional(),
   search: z.string().trim().max(120).optional(),
   sortBy: taskSortFieldSchema.default('createdAt'),
 });
 
 export const bulkTaskBodySchema = z.object({
-  ids: z.array(z.string().cuid()).min(1).max(100),
+  ids: z.array(identifierSchema).min(1).max(100),
   action: z.enum(['COMPLETE', 'DELETE', 'RESTORE']),
 });
 
 export const reorderTasksBodySchema = z.object({
-  ids: z.array(z.string().cuid()).min(1).max(200),
+  ids: z.array(identifierSchema).min(1).max(200),
 });
 
 export type Task = z.infer<typeof taskSchema>;
@@ -164,13 +172,31 @@ export const focusSessionSchema = z.object({
 });
 
 export const startSessionBodySchema = z.object({
-  taskId: z.string().cuid().optional(),
+  /** Client-generated UUID for offline-started sessions. */
+  id: z.string().uuid().optional(),
+  taskId: identifierSchema.optional(),
+  /** Local start time; keeps focus duration accurate when replayed later. */
+  startedAt: z.string().datetime().optional(),
 });
+
+export const pauseSessionBodySchema = z
+  .object({
+    pausedAt: z.string().datetime().optional(),
+  })
+  .optional();
+
+export const resumeSessionBodySchema = z
+  .object({
+    resumedAt: z.string().datetime().optional(),
+  })
+  .optional();
 
 export const completeSessionBodySchema = z
   .object({
     completed: z.boolean().optional(),
     note: z.string().max(2000).optional(),
+    /** Local completion time for offline-replayed sessions. */
+    endedAt: z.string().datetime().optional(),
   })
   .optional();
 
@@ -181,7 +207,7 @@ export const updateSessionBodySchema = z.object({
 export const sessionQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  taskId: z.string().cuid().optional(),
+  taskId: identifierSchema.optional(),
 });
 
 export type FocusSession = z.infer<typeof focusSessionSchema>;
@@ -319,7 +345,7 @@ export type Insights = z.infer<typeof insightsSchema>;
 // REQUEST WRAPPERS (body / params / query)
 // ============================================
 
-export const idParamsSchema = z.object({ id: z.string().cuid() });
+export const idParamsSchema = z.object({ id: identifierSchema });
 
 export const createTaskRequestSchema = z.object({ body: createTaskBodySchema });
 export const updateTaskRequestSchema = z.object({
@@ -338,6 +364,14 @@ export const updateProjectRequestSchema = z.object({
 });
 
 export const startSessionRequestSchema = z.object({ body: startSessionBodySchema });
+export const pauseSessionRequestSchema = z.object({
+  params: idParamsSchema,
+  body: pauseSessionBodySchema,
+});
+export const resumeSessionRequestSchema = z.object({
+  params: idParamsSchema,
+  body: resumeSessionBodySchema,
+});
 export const completeSessionRequestSchema = z.object({
   params: idParamsSchema,
   body: completeSessionBodySchema,

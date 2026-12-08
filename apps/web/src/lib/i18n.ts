@@ -44,6 +44,13 @@ const en: Dictionary = {
   'timer.focusing': 'Focusing',
   'timer.paused': 'Paused',
   'timer.done': 'Done',
+  'offline.offline': 'Offline — changes are saved on this device',
+  'offline.pending': '{count} change(s) waiting to sync',
+  'offline.syncing': 'Syncing {count} change(s)…',
+  'offline.synced': 'All changes synced',
+  'offline.syncNow': 'Sync now',
+  'offline.failed': '{count} change(s) could not be synced and were discarded',
+  'offline.dismiss': 'Dismiss',
 };
 
 const pt: Dictionary = {
@@ -87,6 +94,13 @@ const pt: Dictionary = {
   'timer.focusing': 'Em foco',
   'timer.paused': 'Em pausa',
   'timer.done': 'Concluído',
+  'offline.offline': 'Offline — alterações guardadas neste dispositivo',
+  'offline.pending': '{count} alteração(ões) à espera de sincronizar',
+  'offline.syncing': 'A sincronizar {count} alteração(ões)…',
+  'offline.synced': 'Tudo sincronizado',
+  'offline.syncNow': 'Sincronizar agora',
+  'offline.failed': '{count} alteração(ões) não puderam ser sincronizadas e foram descartadas',
+  'offline.dismiss': 'Fechar',
 };
 
 const dictionaries = { en, pt };

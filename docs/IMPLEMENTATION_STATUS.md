@@ -58,14 +58,21 @@ Tracks the work from `docs/RELATORIO_MELHORIAS.md`, section 4.
 - Still open: focus-session scheduling (needs local notifications + background
   scheduling).
 
-## 4.7 Onboarding and continuity — partially done
+## 4.7 Onboarding and continuity — done (offline sync included)
 
 - First-run onboarding card with sample tasks.
 - Installable PWA manifest, offline shell service worker and `/offline` page.
+- Persistent query cache (localStorage) so the last tasks/sessions render offline.
+- Durable offline mutation outbox (tasks, projects, session start/pause/resume/
+  complete/notes) replayed on reconnect with per-entry `Idempotency-Key`,
+  exponential backoff, ordered replay, duplicate suppression and a status
+  indicator with a manual "Sync now" action.
+- Offline-created tasks, projects and sessions use client-generated UUIDs, so a
+  replay after a lost response is applied at most once.
 - CSV export available from Settings.
-- Still open: true offline mutation queue/sync.
 
 ## Migrations
 
 - `20261208120000_session_note`
 - `20261208130000_rich_tasks`
+- `20261208140000_idempotency_keys`

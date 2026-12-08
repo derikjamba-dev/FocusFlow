@@ -36,17 +36,28 @@ export const sessionsApi = {
     const res = await apiClient.post<FocusSession>('/sessions', data ?? {});
     return res.data;
   },
-  pause: async (id: string): Promise<FocusSession> => {
-    const res = await apiClient.post<FocusSession>(`/sessions/${id}/pause`);
+  pause: async (id: string, pausedAt?: string): Promise<FocusSession> => {
+    const res = await apiClient.post<FocusSession>(`/sessions/${id}/pause`, {
+      pausedAt,
+    });
     return res.data;
   },
-  resume: async (id: string): Promise<FocusSession> => {
-    const res = await apiClient.post<FocusSession>(`/sessions/${id}/resume`);
+  resume: async (id: string, resumedAt?: string): Promise<FocusSession> => {
+    const res = await apiClient.post<FocusSession>(`/sessions/${id}/resume`, {
+      resumedAt,
+    });
     return res.data;
   },
-  complete: async (id: string, completed = true): Promise<FocusSession> => {
+  complete: async (
+    id: string,
+    completed = true,
+    endedAt?: string,
+    note?: string,
+  ): Promise<FocusSession> => {
     const res = await apiClient.post<FocusSession>(`/sessions/${id}/complete`, {
       completed,
+      endedAt,
+      note,
     } satisfies CompleteSessionInput);
     return res.data;
   },

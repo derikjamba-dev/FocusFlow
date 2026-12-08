@@ -123,6 +123,7 @@ export class TaskRepository {
   }
 
   async create(data: {
+    id?: string;
     title: string;
     description?: string;
     dueDate?: Date;

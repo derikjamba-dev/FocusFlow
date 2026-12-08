@@ -8,6 +8,7 @@ import { errorHandler } from '@/shared/middleware/error-handler';
 import { notFoundHandler } from '@/shared/middleware/not-found';
 import { metricsMiddleware } from '@/shared/utils/metrics';
 import { register } from '@/shared/utils/metrics';
+import { idempotency } from '@/shared/middleware/idempotency';
 
 // Import routes
 import taskRoutes from '@/modules/tasks/task.routes';
@@ -55,7 +56,7 @@ const corsOptions: cors.CorsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key'],
   optionsSuccessStatus: 200,
 };
 app.use(cors(corsOptions));
@@ -73,7 +74,7 @@ app.use((req, res, next) => {
   }
   if (req.method === 'OPTIONS' && !res.headersSent) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Idempotency-Key');
     return res.sendStatus(200);
   }
   next();
@@ -106,6 +107,9 @@ app.use(requestLogger);
 // METRICS
 // ============================================
 app.use(metricsMiddleware);
+
+// Replay-safe mutations for the offline sync queue.
+app.use('/api/v1', idempotency);
 
 // ============================================
 // HEALTH CHECKS

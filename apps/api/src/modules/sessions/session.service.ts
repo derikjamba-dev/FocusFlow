@@ -33,17 +33,17 @@ const TASK_SELECT = {
 const MAX_SESSION_HOURS = Number(process.env.SESSION_MAX_HOURS || 6);
 
 export class SessionService {
-  private elapsedSeconds(session: SessionLike): number {
+  private elapsedSeconds(session: SessionLike, at = Date.now()): number {
     const from = session.lastResumedAt ?? session.startedAt;
-    return Math.max(0, Math.floor((Date.now() - new Date(from).getTime()) / 1000));
+    return Math.max(0, Math.floor((at - new Date(from).getTime()) / 1000));
   }
 
   /** Total focused seconds for a session, excluding paused time. */
-  private focusedSeconds(session: SessionLike): number {
+  private focusedSeconds(session: SessionLike, at = Date.now()): number {
     if (session.pausedAt || session.endedAt) {
       return Math.max(0, session.accumulatedSeconds);
     }
-    return session.accumulatedSeconds + this.elapsedSeconds(session);
+    return session.accumulatedSeconds + this.elapsedSeconds(session, at);
   }
 
   /**
@@ -75,7 +75,22 @@ export class SessionService {
     return true;
   }
 
-  async startSession(taskId?: string) {
+  async startSession(
+    taskId?: string,
+    options?: { id?: string; startedAt?: Date },
+  ) {
+    // Offline-started session replay: the client generated the ID, so an
+    // already-created session is simply returned.
+    if (options?.id) {
+      const existing = await prisma.focusSession.findUnique({
+        where: { id: options.id },
+        include: TASK_SELECT,
+      });
+      if (existing) {
+        return existing;
+      }
+    }
+
     if (taskId) {
       const task = await prisma.task.findFirst({
         where: { id: taskId },
@@ -102,9 +117,10 @@ export class SessionService {
       }
     }
 
-    const now = new Date();
+    const now = options?.startedAt ?? new Date();
     const session = await prisma.focusSession.create({
       data: {
+        id: options?.id,
         taskId,
         startedAt: now,
         lastResumedAt: now,
@@ -137,7 +153,7 @@ export class SessionService {
     return activeSession;
   }
 
-  async pauseSession(sessionId: string) {
+  async pauseSession(sessionId: string, pausedAt?: Date) {
     const session = await prisma.focusSession.findFirst({
       where: { id: sessionId },
     });
@@ -154,7 +170,8 @@ export class SessionService {
       return this.getSessionById(sessionId);
     }
 
-    const accumulatedSeconds = this.focusedSeconds(session);
+    const pauseTime = pausedAt ?? new Date();
+    const accumulatedSeconds = this.focusedSeconds(session, pauseTime.getTime());
 
     // Conditional update: if a concurrent pause/complete already happened the
     // count is 0 and we must not overwrite the stored accumulated time with a
@@ -164,7 +181,7 @@ export class SessionService {
       data: {
         accumulatedSeconds,
         duration: accumulatedSeconds,
-        pausedAt: new Date(),
+        pausedAt: pauseTime,
       },
     });
 
@@ -173,7 +190,7 @@ export class SessionService {
     return this.getSessionById(sessionId);
   }
 
-  async resumeSession(sessionId: string) {
+  async resumeSession(sessionId: string, resumedAt?: Date) {
     const session = await prisma.focusSession.findFirst({
       where: { id: sessionId },
     });
@@ -194,7 +211,7 @@ export class SessionService {
       where: { id: sessionId, endedAt: null, pausedAt: { not: null } },
       data: {
         pausedAt: null,
-        lastResumedAt: new Date(),
+        lastResumedAt: resumedAt ?? new Date(),
       },
     });
 
@@ -203,7 +220,12 @@ export class SessionService {
     return this.getSessionById(sessionId);
   }
 
-  async completeSession(sessionId: string, completed = true, note?: string) {
+  async completeSession(
+    sessionId: string,
+    completed = true,
+    note?: string,
+    endedAtInput?: Date,
+  ) {
     const session = await prisma.focusSession.findFirst({
       where: { id: sessionId },
     });
@@ -216,8 +238,8 @@ export class SessionService {
       throw new BadRequestError('Session already completed');
     }
 
-    const duration = this.focusedSeconds(session);
-    const endedAt = new Date();
+    const endedAt = endedAtInput ?? new Date();
+    const duration = this.focusedSeconds(session, endedAt.getTime());
 
     // One transaction: close the session only if it is still open, bump the
     // task counter and record the daily statistics. Two concurrent completes

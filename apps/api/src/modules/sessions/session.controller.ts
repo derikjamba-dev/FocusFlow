@@ -7,9 +7,12 @@ const sessionService = new SessionService();
 export class SessionController {
   async startSession(req: Request, res: Response, next: NextFunction) {
     try {
-      const { taskId } = req.body;
+      const { taskId, id, startedAt } = req.body;
 
-      const session = await sessionService.startSession(taskId);
+      const session = await sessionService.startSession(taskId, {
+        id,
+        startedAt: startedAt ? new Date(startedAt) : undefined,
+      });
 
       focusSessionStarted.inc();
 
@@ -32,8 +35,9 @@ export class SessionController {
   async pauseSession(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
+      const pausedAt = req.body?.pausedAt ? new Date(req.body.pausedAt) : undefined;
 
-      const session = await sessionService.pauseSession(id);
+      const session = await sessionService.pauseSession(id, pausedAt);
 
       res.json(session);
     } catch (error) {
@@ -44,8 +48,9 @@ export class SessionController {
   async resumeSession(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
+      const resumedAt = req.body?.resumedAt ? new Date(req.body.resumedAt) : undefined;
 
-      const session = await sessionService.resumeSession(id);
+      const session = await sessionService.resumeSession(id, resumedAt);
 
       res.json(session);
     } catch (error) {
@@ -58,8 +63,9 @@ export class SessionController {
       const { id } = req.params;
       const completed = req.body?.completed !== false;
       const note = req.body?.note as string | undefined;
+      const endedAt = req.body?.endedAt ? new Date(req.body.endedAt) : undefined;
 
-      const session = await sessionService.completeSession(id, completed, note);
+      const session = await sessionService.completeSession(id, completed, note, endedAt);
 
       focusSessionCompleted.inc();
 

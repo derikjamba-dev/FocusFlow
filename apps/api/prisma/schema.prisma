@@ -107,6 +107,25 @@ model DailyStat {
 }
 
 // ============================================
+// IDEMPOTENCY
+// ============================================
+// Stores the response of mutating requests that carried an
+// `Idempotency-Key` header, so that replayed offline mutations are applied at
+// most once.
+model IdempotencyKey {
+  key        String   @id
+  method     String
+  path       String
+  statusCode Int
+  response   String   @db.Text
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// ============================================
 // ENUMS
 // ============================================
 enum Priority {

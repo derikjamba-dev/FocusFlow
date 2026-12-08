@@ -43,7 +43,7 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
       { name },
       {
         onSuccess: (res) => {
-          setProjectId(res.data.data.id);
+          setProjectId(res.project.id);
           setNewProject('');
         },
       },

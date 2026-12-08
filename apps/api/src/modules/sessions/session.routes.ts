@@ -6,6 +6,8 @@ import {
   startSessionSchema,
   completeSessionSchema,
   updateSessionSchema,
+  pauseSessionSchema,
+  resumeSessionSchema,
   sessionIdSchema,
   sessionQuerySchema,
 } from './session.validators';
@@ -30,14 +32,14 @@ router.get(
 router.post(
   '/:id/pause',
   apiRateLimit,
-  validateRequest(sessionIdSchema),
+  validateRequest(pauseSessionSchema),
   controller.pauseSession.bind(controller)
 );
 
 router.post(
   '/:id/resume',
   apiRateLimit,
-  validateRequest(sessionIdSchema),
+  validateRequest(resumeSessionSchema),
   controller.resumeSession.bind(controller)
 );
 

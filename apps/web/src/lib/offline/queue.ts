@@ -53,7 +53,11 @@ export function newId(): string {
 }
 
 export function isOnline(): boolean {
-  if (typeof navigator === 'undefined') return true;
+  // Node 20+ exposes a `navigator` global without `onLine`, which would make a
+  // server render think the app is offline and mismatch the hydrated client.
+  if (typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean') {
+    return true;
+  }
   return navigator.onLine;
 }
 

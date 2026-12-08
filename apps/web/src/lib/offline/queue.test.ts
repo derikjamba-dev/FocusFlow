@@ -69,5 +69,14 @@ describe('offline queue', () => {
     setOnline(false);
     expect(isOnline()).toBe(false);
   });
+
+  it('treats a navigator without onLine (server runtime) as online', () => {
+    Object.defineProperty(navigator, 'onLine', { value: undefined, configurable: true });
+    try {
+      expect(isOnline()).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
+  });
 });
 

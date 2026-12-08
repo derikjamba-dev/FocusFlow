@@ -37,6 +37,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
+# Build the shared contract package first (Next needs its type declarations)
+RUN npm run build --workspace=@focusflow/types
+
 # Build Next.js application
 RUN npm run build --workspace=apps/web
 

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTasks, useCompleteTask, useDeleteTask } from '../hooks/use-tasks';
+import type { TaskQueryInput } from '../api/tasks';
 import { TaskRow } from '../components/features/tasks/TaskRow';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -36,7 +37,7 @@ export default function TasksScreen({ navigation }: any) {
   const remove = useDeleteTask();
 
   const params = useMemo(() => {
-    const p: { status?: 'ACTIVE' | 'COMPLETED'; priority?: 'HIGH'; page: number; limit: number; sortBy: string } = {
+    const p: TaskQueryInput = {
       page,
       limit: PAGE_SIZE,
       sortBy: 'createdAt',

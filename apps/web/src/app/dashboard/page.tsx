@@ -61,6 +61,7 @@ export default function DashboardPage() {
 
   const focusHours = daily ? (daily.focusMinutes / 60).toFixed(1) : '—';
   const streak = streakData?.streak ?? 0;
+  const weekBreakdown = weekly?.dailyBreakdown ?? [];
 
   return (
     <div className="p-5 lg:p-7 max-w-[1400px] mx-auto">
@@ -112,10 +113,10 @@ export default function DashboardPage() {
         <div className="space-y-5">
 
           {/* Weekly chart */}
-          {weekly?.dailyBreakdown?.length > 0 && (
+          {weekBreakdown.length > 0 && (
             <Card header={<span className="text-sm font-semibold text-text">Weekly Focus</span>}>
               <div className="px-5 pb-4">
-                <WeekChart data={weekly.dailyBreakdown ?? []} />
+                <WeekChart data={weekBreakdown} />
               </div>
             </Card>
           )}

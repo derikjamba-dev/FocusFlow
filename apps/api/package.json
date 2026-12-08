@@ -23,6 +23,7 @@
     "prisma:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@focusflow/types": "*",
     "@prisma/client": "^5.8.0",
     "bullmq": "^5.1.5",
     "cors": "^2.8.5",

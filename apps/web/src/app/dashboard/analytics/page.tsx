@@ -88,6 +88,7 @@ export default function AnalyticsPage() {
     ...d,
     label: new Date(d.date).getDate().toString(),
   }));
+  const monthDaysData = monthly?.days ?? [];
 
   return (
     <div className="p-5 lg:p-7 max-w-5xl mx-auto">
@@ -142,7 +143,7 @@ export default function AnalyticsPage() {
       )}
 
       {/* Heatmap */}
-      {monthly?.days?.length > 0 && (
+      {monthDaysData.length > 0 && (
         <Card header={
           <div className="flex items-center justify-between w-full">
             <span className="text-sm font-semibold text-text">Activity Heatmap</span>
@@ -156,7 +157,7 @@ export default function AnalyticsPage() {
           </div>
         }>
           <div className="px-5 py-4">
-            <HeatMap days={monthly.days} />
+            <HeatMap days={monthDaysData} />
           </div>
         </Card>
       )}

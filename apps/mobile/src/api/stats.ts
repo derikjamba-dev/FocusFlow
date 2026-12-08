@@ -1,42 +1,22 @@
+import type {
+  DailyStat,
+  MonthlySummary,
+  Streak,
+  WeeklySummary,
+} from '@focusflow/types';
 import { apiClient } from './client';
 
-export interface DailyStat {
-  id: string;
-  date: string;
-  tasksCompleted: number;
-  focusSessions: number;
-  focusMinutes: number;
-  streakCount: number;
-}
-
-export interface WeeklySummary {
-  totalTasksCompleted: number;
-  totalFocusSessions: number;
-  totalFocusMinutes: number;
-  averageTasksPerDay: number;
-  averageFocusMinutesPerDay: number;
-  dailyBreakdown: DailyStat[];
-}
-
-export interface MonthlySummary {
-  year: number;
-  month: number;
-  totalTasksCompleted: number;
-  totalFocusSessions: number;
-  totalFocusMinutes: number;
-  totalFocusHours: number;
-  averageTasksPerDay: number;
-  productiveDays: number;
-  dailyBreakdown: DailyStat[];
-}
+export type { DailyStat, MonthlySummary, Streak, WeeklySummary };
 
 export async function getDailyStats(date?: string): Promise<DailyStat> {
-  const res = await apiClient.get<DailyStat>('/stats/daily', { params: date ? { date } : {} });
+  const res = await apiClient.get<DailyStat>('/stats/daily', {
+    params: date ? { date } : {},
+  });
   return res.data;
 }
 
-export async function getStreak(): Promise<{ streak: number }> {
-  const res = await apiClient.get<{ streak: number }>('/stats/streak');
+export async function getStreak(): Promise<Streak> {
+  const res = await apiClient.get<Streak>('/stats/streak');
   return res.data;
 }
 

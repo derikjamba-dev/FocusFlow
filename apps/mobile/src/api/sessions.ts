@@ -1,28 +1,13 @@
+import type {
+  FocusSession,
+  SessionListResponse,
+  SessionQueryInput,
+} from '@focusflow/types';
 import { apiClient } from './client';
-import type { PaginationMeta } from './tasks';
 
-export interface FocusSession {
-  id: string;
-  taskId?: string | null;
-  startedAt: string;
-  endedAt?: string | null;
-  duration: number;
-  completed: boolean;
-  pausedAt?: string | null;
-  lastResumedAt?: string | null;
-  accumulatedSeconds?: number;
-  task?: { id: string; title: string; priority: string };
-}
+export type { FocusSession, SessionListResponse, SessionQueryInput };
 
-export interface SessionListResponse {
-  data: FocusSession[];
-  meta: PaginationMeta;
-}
-
-export interface SessionListParams {
-  page?: number;
-  limit?: number;
-}
+export type SessionListParams = SessionQueryInput;
 
 export async function startSession(taskId?: string): Promise<FocusSession> {
   const res = await apiClient.post<FocusSession>(
@@ -57,7 +42,9 @@ export async function getActiveSession(): Promise<FocusSession | null> {
   return res.data?.data ?? null;
 }
 
-export async function getSessions(params?: SessionListParams): Promise<SessionListResponse> {
+export async function getSessions(
+  params?: SessionListParams,
+): Promise<SessionListResponse> {
   const res = await apiClient.get<SessionListResponse>('/sessions', {
     params: { page: 1, limit: 20, ...params },
   });

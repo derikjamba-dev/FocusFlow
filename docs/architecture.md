@@ -8,7 +8,7 @@ apps/
   web/      Next.js 14 (App Router) client
   mobile/   Expo / React Native client (Android focus blocking)
 packages/
-  types/    Shared domain types
+  types/    Shared Zod contracts and inferred domain types (tasks, sessions, stats)
   utils/    Shared formatting helpers
   ui/       Shared UI components
 ```
@@ -33,6 +33,17 @@ day boundaries, so streaks and analytics do not break around midnight.
 - Entity caches use prefixed keys (`tasks:*`, `sessions:*`, `stats:*`).
 - Invalidation uses `SCAN` + `UNLINK` (never blocking `KEYS`).
 - Writes invalidate their own prefix and the whole `stats:*` namespace.
+
+### Shared contracts
+
+`@focusflow/types` is the single source of truth for request/response shapes.
+
+- API validators import the Zod schemas directly.
+- Web and mobile import the inferred types.
+- The package compiles to `dist` before workspace checks/builds
+  (`npm run build:types`, also wired into `dev`, `type-check`, `test` and
+  `build`). The API Docker image copies `packages/types/dist` so the runtime
+  import resolves.
 
 ### Security
 

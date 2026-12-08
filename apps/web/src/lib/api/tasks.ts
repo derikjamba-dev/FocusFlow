@@ -1,57 +1,47 @@
+import type {
+  CreateTaskInput,
+  PaginationMeta,
+  Task,
+  TaskListResponse,
+  TaskQueryInput,
+  UpdateTaskInput,
+} from '@focusflow/types';
 import { apiClient } from './client';
 
-export interface Task {
-  id: string;
-  title: string;
-  description?: string | null;
-  status: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
-  priority: 'LOW' | 'MEDIUM' | 'HIGH';
-  dueDate?: string | null;
-  focusSessionsCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
+export type {
+  CreateTaskInput,
+  PaginationMeta,
+  Task,
+  TaskListResponse,
+  TaskQueryInput,
+  UpdateTaskInput,
+};
 
-export interface TaskListMeta {
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  hasMore?: boolean;
-}
-
-export interface TaskListResponse {
-  data: Task[];
-  meta: TaskListMeta;
-}
+/** Backwards-compatible alias used by the existing hooks/pages. */
+export type TaskListMeta = PaginationMeta;
 
 export const taskApi = {
-  getTasks: async (params?: any): Promise<TaskListResponse> => {
+  getTasks: async (params?: TaskQueryInput): Promise<TaskListResponse> => {
     const res = await apiClient.get<TaskListResponse>('/tasks', { params });
     return res.data;
   },
 
-  getNextTask: () =>
-    apiClient.get('/tasks/next'),
+  getNextTask: () => apiClient.get<{ data: Task | null }>('/tasks/next'),
 
-  getTask: (id: string) =>
-    apiClient.get(`/tasks/${id}`),
+  getTask: (id: string) => apiClient.get<{ data: Task }>(`/tasks/${id}`),
 
-  createTask: (data: any) =>
-    apiClient.post('/tasks', data),
+  createTask: (data: CreateTaskInput) =>
+    apiClient.post<{ message: string; data: Task }>('/tasks', data),
 
-  updateTask: (id: string, data: any) =>
-    apiClient.patch(`/tasks/${id}`, data),
+  updateTask: (id: string, data: UpdateTaskInput) =>
+    apiClient.patch<{ message: string; data: Task }>(`/tasks/${id}`, data),
 
-  deleteTask: (id: string) =>
-    apiClient.delete(`/tasks/${id}`),
+  deleteTask: (id: string) => apiClient.delete<{ message: string }>(`/tasks/${id}`),
 
   completeTask: (id: string) =>
-    apiClient.post(`/tasks/${id}/complete`),
+    apiClient.post<{ message: string; data: Task }>(`/tasks/${id}/complete`),
 
-  getCompletedToday: () =>
-    apiClient.get('/tasks/completed-today'),
+  getCompletedToday: () => apiClient.get<{ data: Task[] }>('/tasks/completed-today'),
 
-  getOverdue: () =>
-    apiClient.get('/tasks/overdue'),
+  getOverdue: () => apiClient.get<{ data: Task[] }>('/tasks/overdue'),
 };

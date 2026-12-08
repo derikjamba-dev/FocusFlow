@@ -1,38 +1,23 @@
+import type {
+  CreateTaskInput,
+  PaginationMeta,
+  Task,
+  TaskListResponse,
+  TaskQueryInput,
+  UpdateTaskInput,
+} from '@focusflow/types';
 import { apiClient } from './client';
 
-export interface Task {
-  id: string;
-  title: string;
-  description?: string | null;
-  dueDate?: string | null;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH';
-  status: 'ACTIVE' | 'COMPLETED' | 'DELETED';
-  createdAt: string;
-  updatedAt: string;
-  completedAt?: string | null;
-  focusSessionsCount: number;
-}
+export type {
+  CreateTaskInput,
+  PaginationMeta,
+  Task,
+  TaskListResponse,
+  TaskQueryInput,
+  UpdateTaskInput,
+};
 
-export interface PaginationMeta {
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  hasMore?: boolean;
-}
-
-export interface TaskListResponse {
-  data: Task[];
-  meta: PaginationMeta;
-}
-
-export interface TaskListParams {
-  page?: number;
-  limit?: number;
-  status?: 'ACTIVE' | 'COMPLETED';
-  priority?: 'LOW' | 'MEDIUM' | 'HIGH';
-  sortBy?: string;
-}
+export type TaskListParams = TaskQueryInput;
 
 export async function getTasks(params?: TaskListParams): Promise<TaskListResponse> {
   const res = await apiClient.get<TaskListResponse>('/tasks', { params });
@@ -59,12 +44,6 @@ export async function getTask(id: string): Promise<{ data: Task }> {
   return res.data;
 }
 
-export interface CreateTaskInput {
-  title: string;
-  priority?: 'LOW' | 'MEDIUM' | 'HIGH';
-  dueDate?: string | null;
-}
-
 export async function createTask(
   data: CreateTaskInput,
 ): Promise<{ message: string; data: Task }> {
@@ -74,9 +53,12 @@ export async function createTask(
 
 export async function updateTask(
   id: string,
-  data: Partial<CreateTaskInput> & { status?: 'ACTIVE' | 'COMPLETED' },
+  data: UpdateTaskInput,
 ): Promise<{ message: string; data: Task }> {
-  const res = await apiClient.patch<{ message: string; data: Task }>(`/tasks/${id}`, data);
+  const res = await apiClient.patch<{ message: string; data: Task }>(
+    `/tasks/${id}`,
+    data,
+  );
   return res.data;
 }
 
@@ -86,6 +68,8 @@ export async function deleteTask(id: string): Promise<{ message: string }> {
 }
 
 export async function completeTask(id: string): Promise<{ message: string; data: Task }> {
-  const res = await apiClient.post<{ message: string; data: Task }>(`/tasks/${id}/complete`);
+  const res = await apiClient.post<{ message: string; data: Task }>(
+    `/tasks/${id}/complete`,
+  );
   return res.data;
 }

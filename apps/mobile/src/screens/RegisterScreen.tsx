@@ -13,6 +13,7 @@ import { authApi } from '../api/auth';
 import { authErrorMessage } from '../lib/auth-errors';
 import { useAuthStore } from '../store/auth-store';
 import { Button } from '../components/ui/Button';
+import { Logo } from '../components/ui/Logo';
 import { TextField } from '../components/ui/TextField';
 import { COLORS } from '../theme';
 
@@ -72,9 +73,7 @@ export default function RegisterScreen({ onSwitchToLogin }: RegisterScreenProps)
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <View style={styles.logo}>
-              <Text style={styles.logoText}>⚡</Text>
-            </View>
+            <Logo size={56} style={styles.logo} />
             <Text style={styles.title}>Create your account</Text>
             <Text style={styles.subtitle}>
               Invite-only for now. Ask the workspace owner for a code.
@@ -154,17 +153,8 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, justifyContent: 'center', padding: 20 },
   header: { alignItems: 'center', marginBottom: 24 },
   logo: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(110, 231, 183, 0.3)',
-    backgroundColor: 'rgba(110, 231, 183, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 14,
   },
-  logoText: { fontSize: 24 },
   title: { color: COLORS.text, fontSize: 24, fontWeight: '700' },
   subtitle: {
     color: COLORS.muted,

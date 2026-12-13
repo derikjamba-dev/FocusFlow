@@ -4,6 +4,7 @@ import type {
   ChangePasswordInput,
   LoginInput,
   RegisterInput,
+  UpdateProfileInput,
 } from '@focusflow/types';
 import { apiClient } from './client';
 
@@ -20,6 +21,11 @@ export const authApi = {
 
   me: async (): Promise<AuthUser> => {
     const res = await apiClient.get<{ data: AuthUser }>('/auth/me');
+    return res.data.data;
+  },
+
+  updateProfile: async (data: UpdateProfileInput): Promise<AuthUser> => {
+    const res = await apiClient.patch<{ data: AuthUser }>('/auth/me', data);
     return res.data.data;
   },
 

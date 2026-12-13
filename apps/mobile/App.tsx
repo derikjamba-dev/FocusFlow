@@ -8,7 +8,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from './src/providers/query-provider';
 import { COLORS } from './src/theme';
 import { useAuthStore } from './src/store/auth-store';
-import { signOut } from './src/lib/sign-out';
 import DashboardScreen from './src/screens/DashboardScreen';
 import TasksScreen from './src/screens/TasksScreen';
 import SessionsScreen from './src/screens/SessionsScreen';
@@ -18,6 +17,7 @@ import BlocklistScreen from './src/screens/BlocklistScreen';
 import NewTaskScreen from './src/screens/NewTaskScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import { Spinner } from './src/components/ui/Spinner';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -56,16 +56,16 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   );
 }
 
-function SignOutButton() {
+function ProfileButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
-      onPress={signOut}
+      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Sign out"
-      style={styles.signOut}
+      accessibilityLabel="Open profile"
+      style={styles.profileButton}
       hitSlop={8}
     >
-      <Ionicons name="log-out-outline" size={22} color={COLORS.muted} />
+      <Ionicons name="person-circle-outline" size={24} color={COLORS.muted} />
     </Pressable>
   );
 }
@@ -73,11 +73,13 @@ function SignOutButton() {
 function MainTabs() {
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
+      screenOptions={({ route, navigation }) => ({
         headerStyle: { backgroundColor: COLORS.bg },
         headerTintColor: COLORS.text,
         headerTitleStyle: { fontWeight: '700' },
-        headerRight: () => <SignOutButton />,
+        headerRight: () => (
+          <ProfileButton onPress={() => navigation.navigate('Profile')} />
+        ),
         tabBarStyle: {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
@@ -169,6 +171,11 @@ export default function App() {
                 component={NewTaskScreen}
                 options={{ title: 'New Task', presentation: 'modal' }}
               />
+              <Stack.Screen
+                name="Profile"
+                component={ProfileScreen}
+                options={{ title: 'Profile' }}
+              />
             </Stack.Navigator>
           </NavigationContainer>
         )}
@@ -184,7 +191,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.bg,
   },
-  signOut: {
+  profileButton: {
     marginRight: 16,
     padding: 2,
   },

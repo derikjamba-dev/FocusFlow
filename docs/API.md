@@ -98,6 +98,31 @@ already registered, `503` when production has no code configured.
 }
 ```
 
+### Update Profile
+
+**PATCH** `/auth/me`
+
+**Headers:** `Authorization: Bearer TOKEN`
+
+**Request Body:**
+```json
+{
+  "name": "Jane Doe"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "data": {
+    "id": "clx123abc",
+    "email": "user@example.com",
+    "name": "Jane Doe",
+    "createdAt": "2024-03-20T10:00:00.000Z"
+  }
+}
+```
+
 ### Change Password
 
 **POST** `/auth/change-password`

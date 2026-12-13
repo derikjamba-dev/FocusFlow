@@ -32,6 +32,10 @@ export const changePasswordBodySchema = z.object({
   newPassword: passwordSchema,
 });
 
+export const updateProfileBodySchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80),
+});
+
 export const userSchema = z.object({
   id: z.string(),
   email: z.string(),
@@ -49,6 +53,7 @@ export type AuthUser = z.infer<typeof userSchema>;
 export type RegisterInput = z.infer<typeof registerBodySchema>;
 export type LoginInput = z.infer<typeof loginBodySchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordBodySchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileBodySchema>;
 export type AuthResponse = z.infer<typeof authResponseSchema>;
 
 // ============================================
@@ -396,6 +401,9 @@ export const registerRequestSchema = z.object({ body: registerBodySchema });
 export const loginRequestSchema = z.object({ body: loginBodySchema });
 export const changePasswordRequestSchema = z.object({
   body: changePasswordBodySchema,
+});
+export const updateProfileRequestSchema = z.object({
+  body: updateProfileBodySchema,
 });
 
 export const idParamsSchema = z.object({ id: identifierSchema });

@@ -1,7 +1,12 @@
+import { Logo } from '../components/ui/Logo';
+
 export default function Home() {
   return (
     <main className="min-h-screen flex items-center justify-center">
       <div className="text-center">
+        <div className="mb-6 flex justify-center">
+          <Logo size={72} />
+        </div>
         <h1 className="font-serif text-5xl font-bold mb-4">
           Welcome to <span className="text-accent">FocusFlow</span>
         </h1>

@@ -5,7 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../../store/app-store';
 import { useAuthStore } from '../../store/auth-store';
 import { cn } from '../../lib/utils';
-import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, ZapIcon, SettingsIcon, ClockIcon } from '../ui/Icons';
+import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, SettingsIcon, ClockIcon, UserIcon } from '../ui/Icons';
+import { Logo } from '../ui/Logo';
 import { TimerMiniPlayer } from '../features/timer/TimerMiniPlayer';
 import { useTranslation } from '../../lib/i18n';
 
@@ -15,6 +16,7 @@ const NAV = [
   { href: '/dashboard/agenda',     key: 'nav.agenda',     icon: ClockIcon },
   { href: '/dashboard/sessions',   key: 'nav.sessions',   icon: TimerIcon },
   { href: '/dashboard/analytics',  key: 'nav.analytics',  icon: BarChartIcon },
+  { href: '/dashboard/profile',    key: 'nav.profile',    icon: UserIcon },
   { href: '/dashboard/settings',   key: 'nav.settings',   icon: SettingsIcon },
 ];
 
@@ -49,9 +51,7 @@ export function Sidebar() {
         sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
       )}>
         <div className="flex items-center gap-2.5 px-5 py-5 border-b border-border">
-          <div className="w-8 h-8 rounded-lg bg-accent/20 border border-accent/30 flex items-center justify-center text-accent">
-            <ZapIcon className="w-4 h-4" />
-          </div>
+          <Logo size={32} />
           <span className="font-serif font-bold text-base text-text">FocusFlow</span>
         </div>
 
@@ -82,7 +82,10 @@ export function Sidebar() {
         </nav>
 
         <div className="border-t border-border p-3">
-          <div className="flex items-center gap-2.5 rounded-lg px-2 py-2">
+          <Link
+            href="/dashboard/profile"
+            className="flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
             <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">
               {(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}
             </div>
@@ -92,7 +95,7 @@ export function Sidebar() {
               </p>
               <p className="truncate text-[10px] text-muted">{user?.email}</p>
             </div>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={signOut}

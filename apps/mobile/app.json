@@ -5,6 +5,11 @@
     "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#07080d"
+    },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -13,7 +18,7 @@
       "package": "com.focusflow.app",
       "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#07080d",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

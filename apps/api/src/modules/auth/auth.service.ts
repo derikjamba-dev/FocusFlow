@@ -16,6 +16,7 @@ import type {
   ChangePasswordInput,
   LoginInput,
   RegisterInput,
+  UpdateProfileInput,
 } from '@focusflow/types';
 
 /** Account that owns every row created before multiuser auth existed. */
@@ -197,6 +198,23 @@ export class AuthService {
       throw new NotFoundError('Account not found');
     }
     return toAuthUser(user);
+  }
+
+  async updateProfile(
+    userId: string,
+    input: UpdateProfileInput,
+  ): Promise<AuthUser> {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundError('Account not found');
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { name: input.name.trim() },
+    });
+
+    return toAuthUser(updated);
   }
 
   async changePassword(

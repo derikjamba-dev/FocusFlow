@@ -1,5 +1,12 @@
-const CACHE = 'focusflow-shell-v1';
-const SHELL = ['/', '/offline', '/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'focusflow-shell-v2';
+const SHELL = [
+  '/',
+  '/offline',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+  '/manifest.webmanifest',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

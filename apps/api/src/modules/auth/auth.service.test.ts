@@ -142,6 +142,31 @@ describe('AuthService.login', () => {
   });
 });
 
+describe('AuthService.updateProfile', () => {
+  it('updates the display name and returns the account', async () => {
+    db.user.findUnique.mockResolvedValue(user());
+    db.user.update.mockResolvedValue(user({ name: 'Jane Doe' }));
+
+    const result = await service.updateProfile('user-1', { name: 'Jane Doe' });
+
+    expect(result.name).toBe('Jane Doe');
+    expect(db.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'user-1' },
+        data: { name: 'Jane Doe' },
+      }),
+    );
+  });
+
+  it('rejects an unknown account', async () => {
+    db.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.updateProfile('missing', { name: 'Jane Doe' }),
+    ).rejects.toThrow('Account not found');
+  });
+});
+
 describe('AuthService.changePassword', () => {
   it('bumps the token version and returns a fresh token', async () => {
     db.user.findUnique.mockResolvedValue(user());

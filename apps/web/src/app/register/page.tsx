@@ -6,6 +6,7 @@ import { authErrorMessage } from '../../lib/auth/errors';
 import { useAuthStore } from '../../store/auth-store';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { Logo } from '../../components/ui/Logo';
 
 export default function RegisterPage() {
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -50,8 +51,8 @@ export default function RegisterPage() {
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-2xl text-accent">
-            ⚡
+          <div className="mb-4 flex justify-center">
+            <Logo size={56} />
           </div>
           <h1 className="font-serif text-2xl font-bold text-text">Create your account</h1>
           <p className="mt-1 text-sm text-muted">

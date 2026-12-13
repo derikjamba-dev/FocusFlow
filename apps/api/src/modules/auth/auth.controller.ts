@@ -30,6 +30,18 @@ export class AuthController {
     }
   }
 
+  async updateProfile(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = await authService.updateProfile(
+        currentUserId(res),
+        req.body,
+      );
+      res.json({ data: user });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async changePassword(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await authService.changePassword(

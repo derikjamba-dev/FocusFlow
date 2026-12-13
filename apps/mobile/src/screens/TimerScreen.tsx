@@ -11,14 +11,17 @@ import {
   View,
 } from 'react-native';
 import axios from 'axios';
+import { useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import beepWav from '../../assets/beep.wav';
-import { useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession, useUpdateSession } from '../hooks/use-sessions';
+import { ACTIVE_SESSION_KEY, useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession, useUpdateSession } from '../hooks/use-sessions';
 import { useTasks } from '../hooks/use-tasks';
+import { API_BASE_URL } from '../config';
 import { useAppStore } from '../store/app-store';
-import { FocusBlock, GRACE_SECONDS, UNLOCK_LIMIT } from '../modules/focusBlock';
+import { useAuthStore } from '../store/auth-store';
+import { FocusBlock, GRACE_SECONDS, UNLOCK_LIMIT, onSessionEnd } from '../modules/focusBlock';
 import type { BlockState } from '../modules/focusBlock';
 import { getBlocklist } from '../storage/blocklist';
 import { grantAccessibilityConsent, hasAccessibilityConsent } from '../storage/consent';
@@ -64,9 +67,11 @@ export default function TimerScreen({ navigation }: any) {
   const activeSessionQuery = useActiveSession();
   const tasksQuery = useTasks({ status: 'ACTIVE', limit: 50 });
 
+  const queryClient = useQueryClient();
   const endAtRef = useRef<number>(0);
   const playerRef = useRef<any>(null);
   const restoredRef = useRef(false);
+  const finishingRef = useRef(false);
 
   // If the app was killed while a session was running, pause it once on
   // restore instead of letting the server keep counting idle time.
@@ -168,6 +173,64 @@ export default function TimerScreen({ navigation }: any) {
     refreshBlockState();
   }, [refreshBlockState]);
 
+  const cancelNativeFinish = useCallback(() => {
+    FocusBlock?.cancelSessionEnd();
+  }, []);
+
+  const scheduleNativeFinish = useCallback((session: { id: string }, endsAtMs: number) => {
+    const token = useAuthStore.getState().token;
+    if (!FocusBlock || !token) return;
+    FocusBlock.scheduleSessionEnd({
+      sessionId: session.id,
+      endsAtMs,
+      apiUrl: API_BASE_URL,
+      token,
+      idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}-mobile-end`,
+    });
+  }, []);
+
+  const finishActiveSession = useCallback(
+    async (id: string, completed: boolean, note?: string) => {
+      if (finishingRef.current) return;
+      finishingRef.current = true;
+      cancelNativeFinish();
+      try {
+        await completeSession.mutateAsync({
+          id,
+          completed,
+          note: note?.trim() ? note.trim() : undefined,
+        });
+      } catch (err) {
+        // The native service may already have completed the session while the
+        // JS thread was suspended; clear the stale local session in that case.
+        const detail = axios.isAxiosError(err)
+          ? String(err.response?.data?.error ?? '')
+          : '';
+        if (/already completed/i.test(detail)) {
+          useAppStore.getState().setActiveSession(null);
+          queryClient.setQueryData(ACTIVE_SESSION_KEY, null);
+          queryClient.invalidateQueries({ queryKey: ['sessions'] });
+          queryClient.invalidateQueries({ queryKey: ['stats'] });
+        }
+      } finally {
+        finishingRef.current = false;
+      }
+    },
+    [cancelNativeFinish, completeSession, queryClient],
+  );
+
+  useEffect(() => {
+    const unsubscribe = onSessionEnd((event) => {
+      if (activeSession?.id !== event.sessionId) return;
+      endAtRef.current = Math.min(endAtRef.current || event.endedAtMs, event.endedAtMs);
+      setRemaining(0);
+      setRunning(false);
+      stopBlocking();
+      void finishActiveSession(event.sessionId, true, noteRef.current);
+    });
+    return () => unsubscribe?.();
+  }, [activeSession?.id, finishActiveSession, stopBlocking]);
+
   const playAlarm = useCallback(async () => {
     try {
       const player = await ensurePlayer();
@@ -194,29 +257,21 @@ export default function TimerScreen({ navigation }: any) {
         stopBlocking();
         playAlarm();
         if (activeSession) {
-          completeSession.mutate({
-            id: activeSession.id,
-            completed: true,
-            note: noteRef.current.trim() || undefined,
-          });
+          void finishActiveSession(activeSession.id, true, noteRef.current);
         }
       }
     }, 250);
     return () => clearInterval(interval);
-  }, [running, activeSession, completeSession, stopBlocking, playAlarm]);
+  }, [running, activeSession, finishActiveSession, stopBlocking, playAlarm]);
 
   const handleStop = useCallback(() => {
     setRunning(false);
     stopBlocking();
     if (activeSession) {
-      completeSession.mutate({
-        id: activeSession.id,
-        completed: false,
-        note: noteRef.current.trim() || undefined,
-      });
+      void finishActiveSession(activeSession.id, false, noteRef.current);
     }
     setRemaining(total);
-  }, [activeSession, completeSession, stopBlocking, total]);
+  }, [activeSession, finishActiveSession, stopBlocking, total]);
 
   const startBlocking = useCallback(async () => {
     const blocked = await getBlocklist();
@@ -243,6 +298,7 @@ export default function TimerScreen({ navigation }: any) {
       const left = Math.max(0, Math.round((endAtRef.current - Date.now()) / 1000));
       setRunning(false);
       stopBlocking();
+      cancelNativeFinish();
       setRemaining(left);
       if (activeSession) {
         try {
@@ -255,9 +311,10 @@ export default function TimerScreen({ navigation }: any) {
     }
 
     try {
+      let session = activeSession;
       if (!activeSession) {
         try {
-          await startSession.mutateAsync(selectedTask?.id);
+          session = await startSession.mutateAsync(selectedTask?.id);
         } catch (err) {
           const detail = axios.isAxiosError(err)
             ? (err.response?.data?.error as string | undefined) ||
@@ -269,7 +326,7 @@ export default function TimerScreen({ navigation }: any) {
         }
       } else if (activeSession.pausedAt) {
         try {
-          await resumeSession.mutateAsync(activeSession.id);
+          session = await resumeSession.mutateAsync(activeSession.id);
         } catch {
           Alert.alert('Erro', 'Não foi possível retomar a sessão.');
           return;
@@ -280,6 +337,9 @@ export default function TimerScreen({ navigation }: any) {
 
       const remainingSeconds = remaining > 0 ? remaining : total;
       endAtRef.current = Date.now() + remainingSeconds * 1000;
+      if (session) {
+        scheduleNativeFinish(session, endAtRef.current);
+      }
       setRemaining(remainingSeconds);
       setRunning(true);
       refreshBlockState();
@@ -296,6 +356,8 @@ export default function TimerScreen({ navigation }: any) {
     remaining,
     total,
     stopBlocking,
+    cancelNativeFinish,
+    scheduleNativeFinish,
     startBlocking,
     refreshBlockState,
   ]);

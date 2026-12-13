@@ -7,19 +7,24 @@ import { useState } from 'react';
 import { ThemeSync } from '../components/ThemeSync';
 import { ServiceWorkerRegister } from '../components/ServiceWorkerRegister';
 import { OfflineSyncIndicator } from '../components/OfflineSyncIndicator';
+import { queryCacheKey } from '../lib/offline/cache-key';
 import { useAuthStore } from '../store/auth-store';
 
-const CACHE_KEY = 'focusflow-query-cache:v2';
+export { queryCacheKey } from '../lib/offline/cache-key';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** One persisted cache per account, so accounts never see each other's data. */
-export function queryCacheKey(userId?: string | null): string {
-  return `${CACHE_KEY}:${userId ?? 'anonymous'}`;
+interface ProvidersForUserProps {
+  children: React.ReactNode;
+  userId: string | null;
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
-  const userId = useAuthStore((state) => state.user?.id ?? null);
-
+/**
+ * The persister key must be fixed for the lifetime of a session. Keying this
+ * component by user id creates a fresh QueryClient/persister on login/logout,
+ * so no cached data can leak into another account.
+ */
+function ProvidersForUser({ children, userId }: ProvidersForUserProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -74,5 +79,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
     >
       {content}
     </PersistQueryClientProvider>
+  );
+}
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+
+  return (
+    <ProvidersForUser key={userId ?? 'anonymous'} userId={userId}>
+      {children}
+    </ProvidersForUser>
   );
 }

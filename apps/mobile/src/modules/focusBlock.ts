@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native';
+import { NativeEventEmitter, NativeModules } from 'react-native';
 
 export interface InstalledApp {
   packageName: string;
@@ -13,12 +13,27 @@ export interface BlockState {
   graceRemainingMs: number;
 }
 
+export interface SessionEndOptions {
+  sessionId: string;
+  endsAtMs: number;
+  apiUrl: string;
+  token: string;
+  idempotencyKey: string;
+}
+
+export interface SessionEndEvent {
+  sessionId: string;
+  endedAtMs: number;
+}
+
 interface FocusBlockNative {
   startBlocking(
     packages: string[],
     options: { graceSeconds: number; unlockLimit: number },
   ): void;
   stopBlocking(): void;
+  scheduleSessionEnd(options: SessionEndOptions): void;
+  cancelSessionEnd(): void;
   hasBlockedPackages(): Promise<boolean>;
   isAccessibilityServiceEnabled(): Promise<boolean>;
   getBlockState(): Promise<BlockState>;
@@ -27,6 +42,16 @@ interface FocusBlockNative {
 }
 
 export const FocusBlock = NativeModules.FocusBlock as FocusBlockNative | undefined;
+
+const SESSION_END_EVENT = 'FocusFlowSessionEnd';
+const emitter = FocusBlock ? new NativeEventEmitter(FocusBlock as any) : null;
+
+/** Fired when the native blocker ends a session from the background. */
+export function onSessionEnd(listener: (event: SessionEndEvent) => void): (() => void) | undefined {
+  if (!emitter) return undefined;
+  const subscription = emitter.addListener(SESSION_END_EVENT, listener);
+  return () => subscription.remove();
+}
 
 export const GRACE_SECONDS = 30;
 export const UNLOCK_LIMIT = 2;

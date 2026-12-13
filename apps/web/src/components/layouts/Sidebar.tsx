@@ -4,7 +4,6 @@ import { usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '../../store/app-store';
 import { useAuthStore } from '../../store/auth-store';
-import { queryCacheKey } from '../../app/providers';
 import { cn } from '../../lib/utils';
 import { LayoutDashboardIcon, ListTodoIcon, TimerIcon, BarChartIcon, ZapIcon, SettingsIcon, ClockIcon } from '../ui/Icons';
 import { TimerMiniPlayer } from '../features/timer/TimerMiniPlayer';
@@ -28,18 +27,12 @@ export function Sidebar() {
   const clearAuth = useAuthStore((state) => state.clear);
 
   const signOut = () => {
-    const cacheKey = queryCacheKey(user?.id);
     clearAuth();
     queryClient.clear();
     const app = useAppStore.getState();
     app.setActiveSession(null);
     app.setSelectedTask(null);
     app.clearTimer();
-    try {
-      window.localStorage.removeItem(cacheKey);
-    } catch {
-      // Storage may be unavailable (private mode); navigation still works.
-    }
     window.location.assign('/login');
   };
 

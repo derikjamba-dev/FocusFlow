@@ -10,8 +10,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.provider.Settings;
 import android.util.Base64;
-
-import java.io.ByteArrayOutputStream;
+import android.util.Log;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -24,15 +23,29 @@ import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
 
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URLEncoder;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.annotation.Nonnull;
 
 public class FocusBlockModule extends ReactContextBaseJavaModule {
 
   public static final String NAME = "FocusBlock";
+  public static final String SESSION_END_EVENT = "FocusFlowSessionEnd";
+
+  private static final String TAG = "FocusFlowBlock";
+  private static final ExecutorService HTTP_EXECUTOR = Executors.newSingleThreadExecutor();
+
+  private static FocusBlockModule instance;
 
   private final ReactApplicationContext reactContext;
   private final Set<String> activeBlockedPackages = new HashSet<>();
@@ -40,6 +53,7 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
   public FocusBlockModule(ReactApplicationContext reactContext) {
     super(reactContext);
     this.reactContext = reactContext;
+    instance = this;
   }
 
   @Override
@@ -52,6 +66,61 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
     reactContext
         .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
         .emit(name, data);
+  }
+
+  public static void notifySessionEnd(String sessionId, long endedAtMs) {
+    FocusBlockModule current = instance;
+    if (current == null || sessionId == null) {
+      return;
+    }
+    WritableMap map = Arguments.createMap();
+    map.putString("sessionId", sessionId);
+    map.putDouble("endedAtMs", (double) endedAtMs);
+    current.emitEvent(SESSION_END_EVENT, map);
+  }
+
+  /**
+   * Completes the server session from the native side when the JS thread is
+   * paused in the background. Uses a one-shot executor and never touches the UI.
+   */
+  public static void completeSessionOnServer(
+      String apiUrl, String sessionId, String token, String idempotencyKey) {
+    HTTP_EXECUTOR.execute(() -> {
+      HttpURLConnection connection = null;
+      try {
+        String base = apiUrl.endsWith("/") ? apiUrl.substring(0, apiUrl.length() - 1) : apiUrl;
+        String encodedId = URLEncoder.encode(sessionId, StandardCharsets.UTF_8.name());
+        URL url = new URL(base + "/sessions/" + encodedId + "/complete");
+        byte[] payload = "{\"completed\":true}".getBytes(StandardCharsets.UTF_8);
+
+        connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("POST");
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(15_000);
+        connection.setRequestProperty("Authorization", "Bearer " + token);
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("Idempotency-Key", idempotencyKey);
+        connection.setDoOutput(true);
+        connection.setFixedLengthStreamingMode(payload.length);
+
+        try (OutputStream out = connection.getOutputStream()) {
+          out.write(payload);
+        }
+
+        int status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+          Log.w(TAG, "Native session completion returned HTTP " + status);
+        } else {
+          Log.d(TAG, "Native session completion succeeded");
+        }
+      } catch (Exception e) {
+        Log.e(TAG, "Native session completion failed", e);
+      } finally {
+        if (connection != null) {
+          connection.disconnect();
+        }
+      }
+    });
   }
 
   private FocusBlockAccessibilityService getService() {
@@ -90,6 +159,31 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
     FocusBlockAccessibilityService service = getService();
     if (service != null) {
       service.stopBlocking();
+    }
+  }
+
+  @ReactMethod
+  public void scheduleSessionEnd(ReadableMap options) {
+    FocusBlockAccessibilityService service = getService();
+    if (service == null || options == null) {
+      return;
+    }
+    String sessionId = options.hasKey("sessionId") ? options.getString("sessionId") : null;
+    String apiUrl = options.hasKey("apiUrl") ? options.getString("apiUrl") : null;
+    String token = options.hasKey("token") ? options.getString("token") : null;
+    String key = options.hasKey("idempotencyKey") ? options.getString("idempotencyKey") : null;
+    double endsAt = options.hasKey("endsAtMs") ? options.getDouble("endsAtMs") : 0;
+    if (sessionId == null || apiUrl == null || token == null || key == null || endsAt <= 0) {
+      return;
+    }
+    service.scheduleSessionEnd(sessionId, (long) endsAt, apiUrl, token, key);
+  }
+
+  @ReactMethod
+  public void cancelSessionEnd() {
+    FocusBlockAccessibilityService service = getService();
+    if (service != null) {
+      service.cancelSessionEnd();
     }
   }
 
@@ -134,7 +228,8 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
-  public void getInstalledApps(Promise promise) {    try {
+  public void getInstalledApps(Promise promise) {
+    try {
       PackageManager pm = reactContext.getPackageManager();
       Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
       launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);

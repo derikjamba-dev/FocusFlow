@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { redactForLog } from '../utils/safe-log';
 import { ZodError } from 'zod';
 
 export function errorHandler(
@@ -9,14 +10,14 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ) {
-  // Log error
+  // Never log raw request bodies: auth requests contain passwords and codes.
   logger.error('Error occurred:', {
     error: err.message,
     stack: err.stack,
     method: req.method,
-    url: req.url,
-    body: req.body,
-    userId: (req as any).user?.id,
+    url: req.path,
+    body: redactForLog(req.body),
+    userId: (res.locals.userId as string | undefined) ?? undefined,
     ip: req.ip,
   });
 

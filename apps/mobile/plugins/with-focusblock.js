@@ -8,14 +8,13 @@ module.exports = function withFocusBlock(config) {
   config = withAndroidManifest(config, (manifestConfig) => {
     const manifest = manifestConfig.modResults.manifest;
 
-    manifest['uses-permission'] = manifest['uses-permission'] || [];
+    manifest['uses-permission'] = (manifest['uses-permission'] || []).filter(
+      (permission) =>
+        permission.$ &&
+        permission.$['android:name'] !== 'android.permission.SYSTEM_ALERT_WINDOW'
+    );
     const hasPermission = (name) =>
       manifest['uses-permission'].some((p) => p.$ && p.$['android:name'] === name);
-    if (!hasPermission('android.permission.SYSTEM_ALERT_WINDOW')) {
-      manifest['uses-permission'].push({
-        $: { 'android:name': 'android.permission.SYSTEM_ALERT_WINDOW' },
-      });
-    }
     if (!hasPermission('android.permission.VIBRATE')) {
       manifest['uses-permission'].push({
         $: { 'android:name': 'android.permission.VIBRATE' },

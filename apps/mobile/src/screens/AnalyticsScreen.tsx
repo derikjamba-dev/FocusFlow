@@ -8,6 +8,7 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { BarChart } from '../components/charts/BarChart';
 import { ActivityHeatmap } from '../components/charts/ActivityHeatmap';
 import { COLORS } from '../theme';
+import { toLocalDateString } from '../utils/format';
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -29,10 +30,15 @@ export default function AnalyticsScreen() {
     return total / days.length;
   }, [monthly.data]);
 
+  const parseDayDate = (value: string) =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T12:00:00`)
+      : new Date(value);
+
   const weekDays = useMemo(() => {
     const days = (weekly.data?.dailyBreakdown ?? []).slice(0, 7).reverse();
     return days.map((d) => ({
-      label: WEEKDAY_LETTERS[new Date(d.date).getDay()],
+      label: WEEKDAY_LETTERS[parseDayDate(String(d.date)).getDay()],
       value: d.focusMinutes,
     }));
   }, [weekly.data]);
@@ -40,7 +46,7 @@ export default function AnalyticsScreen() {
   const monthDays = useMemo(() => {
     const days = monthly.data?.dailyBreakdown ?? [];
     return days.map((d) => ({
-      label: String(new Date(d.date).getDate()),
+      label: String(parseDayDate(String(d.date)).getDate()),
       value: d.tasksCompleted,
     }));
   }, [monthly.data]);
@@ -48,7 +54,7 @@ export default function AnalyticsScreen() {
   const heatmapData = useMemo(() => {
     const days = monthly.data?.dailyBreakdown ?? [];
     return days.slice(0, 84).map((d) => ({
-      label: new Date(d.date).toISOString().slice(0, 10),
+      label: typeof d.date === 'string' ? d.date.slice(0, 10) : toLocalDateString(new Date(d.date)),
       value: d.tasksCompleted,
     }));
   }, [monthly.data]);

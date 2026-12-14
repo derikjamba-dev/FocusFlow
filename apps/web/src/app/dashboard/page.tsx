@@ -11,7 +11,7 @@ import { OnboardingCard } from '../../components/features/onboarding/OnboardingC
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
-import { formatDuration, formatRelative } from '../../lib/utils';
+import { formatDuration, formatRelative, localDateKey } from '../../lib/utils';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -26,11 +26,14 @@ function StatCard({ label, value, sub, color = 'text-text' }: { label: string; v
 function WeekChart({ data }: { data: any[] }) {
   if (!data?.length) return null;
   const max = Math.max(...data.map((d: any) => d.focusMinutes ?? 0), 1);
-  const days = ['S','M','T','W','T','F','S'];
+  const dayLabels = ['S','M','T','W','T','F','S'];
   return (
     <div className="flex items-end gap-1.5 h-16 mt-2">
       {data.slice(-7).map((d: any, i: number) => {
         const pct = Math.max(((d.focusMinutes ?? 0) / max) * 100, 4);
+        const date = typeof d.date === 'string' && d.date.length === 10
+          ? new Date(`${d.date}T12:00:00`)
+          : new Date(d.date);
         return (
           <div key={i} className="flex-1 flex flex-col items-center gap-1">
             <div
@@ -38,7 +41,7 @@ function WeekChart({ data }: { data: any[] }) {
               className="w-full bg-purple/60 hover:bg-purple rounded-t transition-colors cursor-pointer"
               style={{ height: `${pct}%` }}
             />
-            <span className="text-[9px] text-muted font-mono">{days[new Date(d.date).getDay()]}</span>
+            <span className="text-[9px] text-muted font-mono">{dayLabels[date.getDay()]}</span>
           </div>
         );
       })}

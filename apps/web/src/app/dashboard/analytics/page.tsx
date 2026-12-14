@@ -55,10 +55,13 @@ function HeatMap({ days }: { days: any[] }) {
       {days.slice(-84).map((d, i) => {
         const intensity = (d.focusMinutes ?? 0) / max;
         const opacity = intensity < 0.1 ? 0.1 : intensity < 0.3 ? 0.3 : intensity < 0.6 ? 0.6 : 1;
+        const date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
+          ? new Date(`${d.date}T12:00:00`)
+          : new Date(d.date);
         return (
           <div
             key={i}
-            title={`${new Date(d.date).toLocaleDateString('en', { month: 'short', day: 'numeric' })}: ${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h`}
+            title={`${date.toLocaleDateString('en', { month: 'short', day: 'numeric' })}: ${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h`}
             className="aspect-square rounded-sm cursor-pointer transition-opacity hover:opacity-80"
             style={{ background: `rgba(110, 231, 183, ${opacity})` }}
           />
@@ -82,14 +85,19 @@ export default function AnalyticsPage() {
     ? Math.round(monthly.days.reduce((s: number, d: any) => s + (d.focusMinutes ?? 0), 0) / monthly.days.length)
     : 0;
 
+  const parseDayDate = (value: string) =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T12:00:00`)
+      : new Date(value);
+
   const weekDays = (weekly?.days ?? []).map((d: any) => ({
     ...d,
-    label: new Date(d.date).toLocaleDateString('en', { weekday: 'short' }).slice(0, 1),
+    label: parseDayDate(d.date).toLocaleDateString('en', { weekday: 'short' }).slice(0, 1),
   }));
 
   const monthDays = (monthly?.days ?? []).map((d: any) => ({
     ...d,
-    label: new Date(d.date).getDate().toString(),
+    label: String(parseDayDate(d.date).getDate()),
   }));
   const monthDaysData = monthly?.days ?? [];
 

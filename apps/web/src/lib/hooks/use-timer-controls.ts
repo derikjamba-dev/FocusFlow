@@ -51,7 +51,9 @@ export function useTimerControls(fallbackSeconds = 25 * 60, taskId?: string) {
           ? timer.remaining
           : timer.total || fallbackSeconds;
       startTimer(Date.now() + remaining * 1000, timer.total || fallbackSeconds);
-      requestNotificationPermission();
+      if (useAppStore.getState().notificationsEnabled) {
+        void requestNotificationPermission();
+      }
     } catch (err: any) {
       const message =
         err?.response?.data?.error ||

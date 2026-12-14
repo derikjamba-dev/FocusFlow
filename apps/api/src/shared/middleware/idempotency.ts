@@ -12,7 +12,9 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const inFlight = new Set<string>();
 
 function fingerprint(req: Request) {
-  return `${req.method} ${req.originalUrl.split('?')[0]}`;
+  // Include the query string so the same path with different filters cannot
+  // replay a stale response meant for another request.
+  return `${req.method} ${req.originalUrl}`;
 }
 
 /**
@@ -56,10 +58,14 @@ export async function idempotency(
     const existing = await prisma.idempotencyKey.findUnique({ where: { key } });
 
     if (existing && existing.expiresAt > new Date()) {
-      if (
-        existing.userId !== userId ||
-        `${existing.method} ${existing.path}` !== requestFingerprint
-      ) {
+      const storedFingerprint = `${existing.method} ${existing.path}`;
+      const legacyFingerprint = `${existing.method} ${req.originalUrl.split('?')[0]}`;
+      const fingerprintMatches =
+        storedFingerprint === requestFingerprint ||
+        // Backward compat: older rows stored the path without query params.
+        (!existing.path.includes('?') && storedFingerprint === legacyFingerprint);
+
+      if (existing.userId !== userId || !fingerprintMatches) {
         return res.status(409).json({
           error: 'Idempotency-Key was reused for a different request',
           code: 'IDEMPOTENCY_KEY_REUSED',
@@ -112,7 +118,7 @@ export async function idempotency(
           key,
           userId,
           method: req.method,
-          path: req.originalUrl.split('?')[0],
+          path: req.originalUrl,
           statusCode: res.statusCode,
           response: JSON.stringify(captured),
           expiresAt: new Date(Date.now() + TTL_MS),

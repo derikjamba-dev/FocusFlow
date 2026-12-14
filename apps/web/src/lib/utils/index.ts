@@ -11,8 +11,15 @@ export function formatDuration(seconds: number): string {
   return `${m}m`;
 }
 
+function parseDateInput(date: string | Date): Date {
+  if (date instanceof Date) return date;
+  // Date-only keys (YYYY-MM-DD) must be parsed as local dates, not UTC.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return new Date(`${date}T12:00:00`);
+  return new Date(date);
+}
+
 export function formatDate(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
+  const d = parseDateInput(date);
   return d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
 }
 
@@ -31,6 +38,15 @@ export function formatRelative(date: string | Date): string {
 export function formatTime(date: string | Date): string {
   const d = typeof date === 'string' ? new Date(date) : date;
   return d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Local calendar key (YYYY-MM-DD) — avoids UTC day flips near midnight. */
+export function localDateKey(value: string | Date = new Date()): string {
+  const d = typeof value === 'string' ? new Date(value) : value;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function priorityColor(priority: string): string {

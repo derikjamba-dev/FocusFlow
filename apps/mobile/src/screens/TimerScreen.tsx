@@ -17,6 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import beepWav from '../../assets/beep.wav';
 import { ACTIVE_SESSION_KEY, useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession, useUpdateSession } from '../hooks/use-sessions';
 import { useTasks } from '../hooks/use-tasks';
@@ -39,6 +40,7 @@ const BASE_PRESETS = [
 
 const RADIUS = 130 / 2 - 3.5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const NOTIFICATION_PERMISSION_KEY = 'focusflow:notification-permission-asked';
 
 function formatTime(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -55,9 +57,16 @@ async function ensureNotificationPermission(): Promise<void> {
     const granted = await PermissionsAndroid.check(
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
     );
-    if (!granted) {
-      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (granted) return;
+
+    const asked = await AsyncStorage.getItem(NOTIFICATION_PERMISSION_KEY);
+    if (asked === '1') {
+      // Don't nag every session start; the user can grant it from system settings.
+      return;
     }
+
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    await AsyncStorage.setItem(NOTIFICATION_PERMISSION_KEY, '1');
   } catch {
     // The foreground service still runs; only the notification is hidden.
   }

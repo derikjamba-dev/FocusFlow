@@ -4,17 +4,19 @@ import { useTasks, useCompleteTask } from '../../../lib/hooks/use-tasks';
 import { TaskRow } from '../../../components/features/tasks/TaskRow';
 import { Spinner } from '../../../components/ui/Spinner';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { formatRelative } from '../../../lib/utils';
+import { formatRelative, localDateKey } from '../../../lib/utils';
 
 function dateKey(value: string | null) {
   if (!value) return 'none';
-  return new Date(value).toISOString().slice(0, 10);
+  return localDateKey(value);
 }
 
 function bucketLabel(key: string) {
   if (key === 'none') return 'No due date';
-  const today = new Date().toISOString().slice(0, 10);
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const today = localDateKey();
+  const tomorrowDate = new Date();
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrow = localDateKey(tomorrowDate);
   if (key < today) return 'Overdue';
   if (key === today) return 'Today';
   if (key === tomorrow) return 'Tomorrow';
@@ -66,7 +68,7 @@ export default function AgendaPage() {
           {groups.map((group) => (
             <section key={group.key} className="bg-card border border-border rounded-xl overflow-hidden">
               <header className="flex items-center justify-between border-b border-border px-5 py-3">
-                <h2 className={`text-xs font-semibold uppercase tracking-wider ${group.key < new Date().toISOString().slice(0, 10) && group.key !== 'none' ? 'text-red' : 'text-text'}`}>
+                <h2 className={`text-xs font-semibold uppercase tracking-wider ${group.key !== 'none' && group.key < localDateKey() ? 'text-red' : 'text-text'}`}>
                   {group.label}
                 </h2>
                 <span className="text-[11px] text-muted">{group.tasks.length} tasks</span>

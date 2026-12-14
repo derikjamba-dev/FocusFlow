@@ -7,6 +7,7 @@ import {
   useDeleteTask,
   useRestoreTask,
   useBulkTasks,
+  useReorderTasks,
   useProjects,
 } from '../../../lib/hooks/use-tasks';
 import { TaskRow } from '../../../components/features/tasks/TaskRow';
@@ -34,6 +35,8 @@ export default function TasksPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [lastDeleted, setLastDeleted] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   // Debounce the search box so typing does not fire a request per keystroke.
   useEffect(() => {
@@ -60,6 +63,7 @@ export default function TasksPage() {
   const deleteTask = useDeleteTask();
   const restoreTask = useRestoreTask();
   const bulkTasks = useBulkTasks();
+  const reorderTasks = useReorderTasks();
   const { data: projects = [] } = useProjects();
 
   const tasks = data?.tasks ?? [];
@@ -92,6 +96,31 @@ export default function TasksPage() {
       { ids: selected, action },
       { onSuccess: () => setSelected([]) },
     );
+  };
+
+  const canReorder =
+    filterIdx === 1 && !search && !projectId && page === 1 && tasks.length > 1;
+
+  const handleDrop = (targetId: string) => {
+    if (!canReorder || !dragId || dragId === targetId) {
+      setDragId(null);
+      setDragOverId(null);
+      return;
+    }
+    const ids = tasks.map((task) => task.id);
+    const from = ids.indexOf(dragId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) {
+      setDragId(null);
+      setDragOverId(null);
+      return;
+    }
+    const next = [...ids];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    reorderTasks.mutate({ ids: next });
+    setDragId(null);
+    setDragOverId(null);
   };
 
   return (
@@ -155,17 +184,20 @@ export default function TasksPage() {
             />
             Select page
           </label>
-          {selected.length > 0 && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted">{selected.length} selected</span>
-              <Button size="sm" onClick={() => handleBulk('COMPLETE')} loading={bulkTasks.isPending}>
-                Complete
-              </Button>
-              <Button size="sm" variant="danger" onClick={() => handleBulk('DELETE')} loading={bulkTasks.isPending}>
-                Delete
-              </Button>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {selected.length > 0 && (
+              <>
+                <span className="text-xs text-muted">{selected.length} selected</span>
+                <Button size="sm" onClick={() => handleBulk('COMPLETE')} loading={bulkTasks.isPending}>
+                  Complete
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => handleBulk('DELETE')} loading={bulkTasks.isPending}>
+                  Delete
+                </Button>
+              </>
+            )}
+            {canReorder && <span className="text-[11px] text-muted">Drag to reorder</span>}
+          </div>
         </div>
       )}
 
@@ -183,18 +215,35 @@ export default function TasksPage() {
         ) : (
           <div className="px-5 py-1">
             {tasks.map((task) => (
-              <TaskRow
+              <div
                 key={task.id}
-                task={task}
-                selectable
-                selected={selected.includes(task.id)}
-                onToggleSelect={toggleSelect}
-                onComplete={(id) => completeTask.mutate(id)}
-                onDelete={handleDelete}
-                onAddSubtask={(parentId, title) =>
-                  createTask.mutate({ title, parentId })
-                }
-              />
+                draggable={canReorder}
+                onDragStart={() => { if (canReorder) setDragId(task.id); }}
+                onDragOver={(event) => {
+                  if (!canReorder) return;
+                  event.preventDefault();
+                  setDragOverId(task.id);
+                }}
+                onDragEnd={() => { setDragId(null); setDragOverId(null); }}
+                onDrop={() => handleDrop(task.id)}
+                className={cn(
+                  canReorder && 'cursor-grab active:cursor-grabbing',
+                  dragId === task.id && 'opacity-50',
+                  dragOverId === task.id && dragId !== task.id && 'border-l-2 border-accent/50 pl-1',
+                )}
+              >
+                <TaskRow
+                  task={task}
+                  selectable
+                  selected={selected.includes(task.id)}
+                  onToggleSelect={toggleSelect}
+                  onComplete={(id) => completeTask.mutate(id)}
+                  onDelete={handleDelete}
+                  onAddSubtask={(parentId, title) =>
+                    createTask.mutate({ title, parentId })
+                  }
+                />
+              </div>
             ))}
           </div>
         )}

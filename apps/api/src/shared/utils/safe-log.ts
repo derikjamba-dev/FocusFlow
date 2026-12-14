@@ -1,4 +1,5 @@
-const SENSITIVE_KEY = /(password|passwd|token|secret|authorization|accesscode|apikey)/i;
+const SENSITIVE_KEY =
+  /(password|passwd|passcode|token|secret|authorization|cookie|session|access.?code|api.?key|refresh.?token|idempotency.?key|bearer)/i;
 const MAX_DEPTH = 4;
 const MAX_ITEMS = 50;
 const MAX_STRING_LENGTH = 2000;

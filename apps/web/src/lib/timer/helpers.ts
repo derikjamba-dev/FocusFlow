@@ -28,14 +28,16 @@ export function playAlarm() {
   }
 }
 
-export function requestNotificationPermission() {
+export async function requestNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
   try {
-    if (typeof Notification === 'undefined') return;
-    if (Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => undefined);
+    if (typeof Notification === 'undefined') return 'unsupported';
+    if (Notification.permission !== 'default') {
+      return Notification.permission;
     }
+    return await Notification.requestPermission();
   } catch {
     // Notifications not supported
+    return 'unsupported';
   }
 }
 

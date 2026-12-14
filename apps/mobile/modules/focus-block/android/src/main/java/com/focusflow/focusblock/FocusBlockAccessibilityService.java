@@ -18,9 +18,9 @@ import java.util.Set;
 public class FocusBlockAccessibilityService extends AccessibilityService {
 
   private static final String TAG = "FocusFlowBlock";
-  private static final String PREFS_NAME = "focusflow-focus-state";
-  private static final String PREF_SESSION_ID = "sessionId";
-  private static final String PREF_END_AT = "endsAtMs";
+  public static final String PREFS_NAME = "focusflow-focus-state";
+  public static final String PREF_SESSION_ID = "sessionId";
+  public static final String PREF_END_AT = "endsAtMs";
 
   private static FocusBlockAccessibilityService instance;
 
@@ -267,6 +267,13 @@ public class FocusBlockAccessibilityService extends AccessibilityService {
 
     // Blocking ends even if the React Native JS thread is paused/killed.
     stopBlocking();
+
+    // The foreground timer service also ends the session (alarm + completion).
+    // Only complete here when that service is not tracking this session.
+    if (endedSessionId != null && FocusTimerService.isSessionScheduled(endedSessionId)) {
+      return;
+    }
+
     FocusBlockModule.notifySessionEnd(endedSessionId, System.currentTimeMillis());
 
     if (endedSessionId != null && apiUrl != null && token != null && key != null) {

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Modal,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,6 +46,23 @@ function formatTime(totalSeconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+/** Android 13+ needs an explicit runtime grant before the timer notification shows. */
+async function ensureNotificationPermission(): Promise<void> {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) {
+    return;
+  }
+  try {
+    const granted = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    );
+    if (!granted) {
+      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    }
+  } catch {
+    // The foreground service still runs; only the notification is hidden.
+  }
+}
+
 export default function TimerScreen({ navigation }: any) {
   const [modeIdx, setModeIdx] = useState(0);
   const [customMinutes, setCustomMinutes] = useState('');
@@ -72,19 +91,8 @@ export default function TimerScreen({ navigation }: any) {
   const playerRef = useRef<any>(null);
   const restoredRef = useRef(false);
   const finishingRef = useRef(false);
-
-  // If the app was killed while a session was running, pause it once on
-  // restore instead of letting the server keep counting idle time.
-  useEffect(() => {
-    if (restoredRef.current || !activeSessionQuery.isSuccess) {
-      return;
-    }
-    restoredRef.current = true;
-    const session = activeSessionQuery.data;
-    if (session && !session.pausedAt) {
-      pauseSession.mutate(session.id);
-    }
-  }, [activeSessionQuery.isSuccess, activeSessionQuery.data, pauseSession]);
+  const nativeFinishScheduledRef = useRef(false);
+  const nativeEndedRef = useRef(false);
 
   const noteRef = useRef('');
   noteRef.current = note;
@@ -174,6 +182,13 @@ export default function TimerScreen({ navigation }: any) {
   }, [refreshBlockState]);
 
   const cancelNativeFinish = useCallback(() => {
+    nativeFinishScheduledRef.current = false;
+    // When the native timer already ended, its service owns the alarm and
+    // cleanup. Stopping it here would cut the alarm short.
+    if (nativeEndedRef.current) {
+      nativeEndedRef.current = false;
+      return;
+    }
     FocusBlock?.cancelSessionEnd();
   }, []);
 
@@ -187,6 +202,7 @@ export default function TimerScreen({ navigation }: any) {
       token,
       idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}-mobile-end`,
     });
+    nativeFinishScheduledRef.current = true;
   }, []);
 
   const finishActiveSession = useCallback(
@@ -222,6 +238,8 @@ export default function TimerScreen({ navigation }: any) {
   useEffect(() => {
     const unsubscribe = onSessionEnd((event) => {
       if (activeSession?.id !== event.sessionId) return;
+      nativeEndedRef.current = true;
+      nativeFinishScheduledRef.current = false;
       endAtRef.current = Math.min(endAtRef.current || event.endedAtMs, event.endedAtMs);
       setRemaining(0);
       setRunning(false);
@@ -230,6 +248,58 @@ export default function TimerScreen({ navigation }: any) {
     });
     return () => unsubscribe?.();
   }, [activeSession?.id, finishActiveSession, stopBlocking]);
+
+  // If the app was killed while a session was running, resume the countdown
+  // when the native timer is still scheduled. Without a native timer the
+  // session is paused so idle time is not recorded as focus time.
+  useEffect(() => {
+    if (restoredRef.current || !activeSessionQuery.isSuccess) {
+      return;
+    }
+    restoredRef.current = true;
+    const session = activeSessionQuery.data;
+    if (!session || session.pausedAt) {
+      return;
+    }
+
+    const restore = async () => {
+      let scheduled: { sessionId: string | null; endsAtMs: number } | null = null;
+      try {
+        scheduled = (await FocusBlock?.getScheduledSessionEnd()) ?? null;
+      } catch {
+        scheduled = null;
+      }
+
+      if (scheduled?.sessionId === session.id && scheduled.endsAtMs > 0) {
+        const left = Math.round((scheduled.endsAtMs - Date.now()) / 1000);
+        if (left > 0) {
+          endAtRef.current = scheduled.endsAtMs;
+          nativeFinishScheduledRef.current = true;
+          // Make sure the native service is alive after a process restart.
+          scheduleNativeFinish(session, scheduled.endsAtMs);
+          setRemaining(left);
+          setRunning(true);
+          return;
+        }
+        // The end moment passed while the app was closed.
+        nativeFinishScheduledRef.current = false;
+        setRemaining(0);
+        setRunning(false);
+        await finishActiveSession(session.id, true, session.note ?? '');
+        return;
+      }
+
+      pauseSession.mutate(session.id);
+    };
+
+    void restore();
+  }, [
+    activeSessionQuery.isSuccess,
+    activeSessionQuery.data,
+    pauseSession,
+    finishActiveSession,
+    scheduleNativeFinish,
+  ]);
 
   const playAlarm = useCallback(async () => {
     try {
@@ -255,7 +325,9 @@ export default function TimerScreen({ navigation }: any) {
         clearInterval(interval);
         setRunning(false);
         stopBlocking();
-        playAlarm();
+        if (!nativeFinishScheduledRef.current) {
+          playAlarm();
+        }
         if (activeSession) {
           void finishActiveSession(activeSession.id, true, noteRef.current);
         }
@@ -340,6 +412,7 @@ export default function TimerScreen({ navigation }: any) {
       if (session) {
         scheduleNativeFinish(session, endAtRef.current);
       }
+      void ensureNotificationPermission();
       setRemaining(remainingSeconds);
       setRunning(true);
       refreshBlockState();

@@ -20,6 +20,16 @@ module.exports = function withFocusBlock(config) {
         $: { 'android:name': 'android.permission.VIBRATE' },
       });
     }
+    for (const permission of [
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+      'android.permission.SCHEDULE_EXACT_ALARM',
+    ]) {
+      if (!hasPermission(permission)) {
+        manifest['uses-permission'].push({ $: { 'android:name': permission } });
+      }
+    }
 
     manifestConfig.modResults = { manifest };
     return manifestConfig;

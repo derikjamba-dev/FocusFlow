@@ -34,6 +34,7 @@ interface FocusBlockNative {
   stopBlocking(): void;
   scheduleSessionEnd(options: SessionEndOptions): void;
   cancelSessionEnd(): void;
+  getScheduledSessionEnd(): Promise<{ sessionId: string | null; endsAtMs: number }>;
   hasBlockedPackages(): Promise<boolean>;
   isAccessibilityServiceEnabled(): Promise<boolean>;
   getBlockState(): Promise<BlockState>;

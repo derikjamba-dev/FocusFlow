@@ -17,4 +17,5 @@ repositories {
 
 dependencies {
     implementation 'com.facebook.react:react-android:0.86.3'
+    implementation 'androidx.core:core:1.13.1'
 }

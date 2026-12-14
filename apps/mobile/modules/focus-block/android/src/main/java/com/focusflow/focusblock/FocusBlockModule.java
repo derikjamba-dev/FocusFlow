@@ -1,7 +1,9 @@
 package com.focusflow.focusblock;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -164,6 +166,8 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void scheduleSessionEnd(ReadableMap options) {
+    scheduleLocalTimer(options);
+
     FocusBlockAccessibilityService service = getService();
     if (service == null || options == null) {
       return;
@@ -181,10 +185,56 @@ public class FocusBlockModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void cancelSessionEnd() {
+    cancelLocalTimer();
     FocusBlockAccessibilityService service = getService();
     if (service != null) {
       service.cancelSessionEnd();
     }
+  }
+
+  private void scheduleLocalTimer(ReadableMap options) {
+    if (options == null) return;
+    String sessionId = options.hasKey("sessionId") ? options.getString("sessionId") : null;
+    String apiUrl = options.hasKey("apiUrl") ? options.getString("apiUrl") : null;
+    String token = options.hasKey("token") ? options.getString("token") : null;
+    String key = options.hasKey("idempotencyKey") ? options.getString("idempotencyKey") : null;
+    double endsAt = options.hasKey("endsAtMs") ? options.getDouble("endsAtMs") : 0;
+    if (sessionId == null || apiUrl == null || token == null || key == null || endsAt <= 0) {
+      return;
+    }
+    try {
+      FocusTimerService.start(reactContext, sessionId, (long) endsAt, apiUrl, token, key);
+    } catch (Exception e) {
+      Log.w(TAG, "Unable to start focus timer service", e);
+    }
+  }
+
+  private void cancelLocalTimer() {
+    try {
+      FocusTimerService.stop(reactContext);
+    } catch (Exception e) {
+      Log.w(TAG, "Unable to stop focus timer service", e);
+    }
+  }
+
+  @ReactMethod
+  public void getScheduledSessionEnd(Promise promise) {
+    String scheduledSessionId = FocusTimerService.getCurrentSessionId();
+    long scheduledEndsAt = FocusTimerService.getCurrentEndsAtMs();
+
+    if (scheduledSessionId == null) {
+      // The service may have been killed with the process; the accessibility
+      // service persists the end time so the countdown can be restored.
+      SharedPreferences prefs = reactContext.getSharedPreferences(
+          FocusBlockAccessibilityService.PREFS_NAME, Context.MODE_PRIVATE);
+      scheduledSessionId = prefs.getString(FocusBlockAccessibilityService.PREF_SESSION_ID, null);
+      scheduledEndsAt = prefs.getLong(FocusBlockAccessibilityService.PREF_END_AT, 0L);
+    }
+
+    WritableMap map = Arguments.createMap();
+    map.putString("sessionId", scheduledSessionId);
+    map.putDouble("endsAtMs", (double) scheduledEndsAt);
+    promise.resolve(map);
   }
 
   @ReactMethod

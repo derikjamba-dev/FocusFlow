@@ -46,6 +46,7 @@ public class FocusTimerService extends Service {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private Ringtone ringtone;
   private Runnable tickRunnable;
+  private boolean finishing;
 
   public static void start(Context context, String sessionId, long endsAtMs,
       String apiUrl, String token, String idempotencyKey) {
@@ -154,6 +155,7 @@ public class FocusTimerService extends Service {
   }
 
   private void startCountdown(String sessionId, long endsAtMs, String apiUrl, String token, String key) {
+    finishing = false;
     currentSessionId = sessionId;
     currentEndsAtMs = endsAtMs;
     persist(this, sessionId, endsAtMs);
@@ -182,6 +184,10 @@ public class FocusTimerService extends Service {
   }
 
   private void finishNow(String sessionId, long endsAtMs, String apiUrl, String token, String key) {
+    if (finishing) {
+      return;
+    }
+    finishing = true;
     cancelEndAlarm();
     updateNotification(0, true);
     playAlarm();
@@ -197,11 +203,11 @@ public class FocusTimerService extends Service {
     }
     final String endedSessionId = sessionId;
     handler.postDelayed(() -> {
-      // A new session may have started during the 4s alarm window.
+      // A new session may have started during the alarm window.
       if (endedSessionId == null || endedSessionId.equals(currentSessionId)) {
         stopInternal();
       }
-    }, 4000);
+    }, 8000);
   }
 
   private void updateNotification(long remainingMs, boolean done) {
@@ -309,7 +315,7 @@ public class FocusTimerService extends Service {
       // no-op
     }
 
-    handler.postDelayed(this::stopAlarmSound, 5000);
+    handler.postDelayed(this::stopAlarmSound, 8000);
   }
 
   private void stopAlarmSound() {
@@ -368,6 +374,7 @@ public class FocusTimerService extends Service {
   }
 
   private void stopInternal() {
+    finishing = false;
     if (tickRunnable != null) {
       handler.removeCallbacks(tickRunnable);
       tickRunnable = null;

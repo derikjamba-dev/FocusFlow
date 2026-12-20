@@ -1,11 +1,13 @@
 export class AppError extends Error {
   public statusCode: number;
   public isOperational: boolean;
+  public details?: any;
 
-  constructor(message: string, statusCode: number) {
+  constructor(message: string, statusCode: number, details?: any) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = true;
+    this.details = details;
 
     Error.captureStackTrace(this, this.constructor);
   }
@@ -36,8 +38,8 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string = 'Resource already exists') {
-    super(message, 409);
+  constructor(message: string = 'Resource already exists', details?: any) {
+    super(message, 409, details);
   }
 }
 

@@ -63,7 +63,7 @@ export class TaskRepository {
 
     const where: any = { userId };
     // Soft-deleted tasks must never leak into "All" (or any) listing.
-    if (status) {
+    if (status && status !== 'DELETED') {
       where.status = status;
     } else {
       where.status = { not: 'DELETED' };

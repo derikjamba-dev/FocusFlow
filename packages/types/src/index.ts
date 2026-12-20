@@ -180,7 +180,8 @@ export const updateTaskBodySchema = z.object({
 export const taskQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: taskStatusSchema.optional(),
+  // `DELETED` is a soft-delete tombstone and must never be listed.
+  status: z.enum(['ACTIVE', 'COMPLETED']).optional(),
   priority: taskPrioritySchema.optional(),
   projectId: identifierSchema.optional(),
   search: z.string().trim().max(120).optional(),
@@ -223,6 +224,17 @@ export const focusSessionSchema = z.object({
   task: taskSummarySchema.nullable().optional(),
 });
 
+/** Returned as `details` when `POST /sessions` conflicts with an open session. */
+export const activeSessionConflictDetailsSchema = z.object({
+  code: z.literal('ACTIVE_SESSION_EXISTS'),
+  session: focusSessionSchema,
+});
+
+export const activeSessionConflictResponseSchema = z.object({
+  error: z.string(),
+  details: activeSessionConflictDetailsSchema,
+});
+
 export const startSessionBodySchema = z.object({
   /** Client-generated UUID for offline-started sessions. */
   id: z.string().uuid().optional(),
@@ -263,6 +275,12 @@ export const sessionQuerySchema = z.object({
 });
 
 export type FocusSession = z.infer<typeof focusSessionSchema>;
+export type ActiveSessionConflictDetails = z.infer<
+  typeof activeSessionConflictDetailsSchema
+>;
+export type ActiveSessionConflictResponse = z.infer<
+  typeof activeSessionConflictResponseSchema
+>;
 export type StartSessionInput = z.infer<typeof startSessionBodySchema>;
 export type CompleteSessionInput = z.input<typeof completeSessionBodySchema>;
 export type UpdateSessionInput = z.infer<typeof updateSessionBodySchema>;

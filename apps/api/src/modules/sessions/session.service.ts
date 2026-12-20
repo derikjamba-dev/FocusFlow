@@ -1,3 +1,4 @@
+import type { ActiveSessionConflictDetails } from '@focusflow/types';
 import { prisma } from '@/shared/database/prisma';
 import { cacheService } from '@/shared/services/cache.service';
 import { statsService } from '@/modules/stats/stats.service';
@@ -111,12 +112,36 @@ export class SessionService {
     const activeSession = await prisma.focusSession.findFirst({
       where: { endedAt: null, userId },
       orderBy: { startedAt: 'desc' },
+      include: TASK_SELECT,
     });
 
     if (activeSession) {
       const expired = await this.expireIfStale(activeSession);
       if (!expired) {
-        throw new ConflictError('An active session already exists');
+        // Clients can resume/reuse this session instead of starting a local
+        // timer that the API will keep rejecting.
+        const details: ActiveSessionConflictDetails = {
+          code: 'ACTIVE_SESSION_EXISTS',
+          session: {
+            id: activeSession.id,
+            taskId: activeSession.taskId,
+            task: activeSession.task ?? null,
+            startedAt: activeSession.startedAt.toISOString(),
+            endedAt: null,
+            duration: this.focusedSeconds(activeSession),
+            completed: activeSession.completed,
+            note: activeSession.note,
+            pausedAt: activeSession.pausedAt
+              ? activeSession.pausedAt.toISOString()
+              : null,
+            lastResumedAt: activeSession.lastResumedAt
+              ? activeSession.lastResumedAt.toISOString()
+              : null,
+            accumulatedSeconds: activeSession.accumulatedSeconds,
+          },
+        };
+
+        throw new ConflictError('An active session already exists', details);
       }
     }
 

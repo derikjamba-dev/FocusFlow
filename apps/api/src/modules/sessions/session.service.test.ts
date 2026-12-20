@@ -48,6 +48,10 @@ function session(overrides: Record<string, any> = {}) {
     pausedAt: null,
     lastResumedAt: new Date(),
     accumulatedSeconds: 0,
+    duration: 0,
+    completed: false,
+    note: null,
+    task: null,
     ...overrides,
   };
 }
@@ -64,10 +68,23 @@ beforeEach(() => {
 });
 
 describe('SessionService.startSession', () => {
-  it('rejects a second session while a recent one is still open', async () => {
-    db.focusSession.findFirst.mockResolvedValue(session());
+  it('rejects a second session while a recent one is still open and returns it in the error details', async () => {
+    const active = session({ startedAt: new Date(Date.now() - 60_000) });
+    db.focusSession.findFirst.mockResolvedValue(active);
 
-    await expect(service.startSession('user-1')).rejects.toThrow('An active session already exists');
+    await expect(service.startSession('user-1')).rejects.toMatchObject({
+      statusCode: 409,
+      details: {
+        code: 'ACTIVE_SESSION_EXISTS',
+        session: {
+          id: 'session-1',
+          taskId: null,
+          endedAt: null,
+          completed: false,
+          duration: expect.any(Number),
+        },
+      },
+    });
     expect(db.focusSession.create).not.toHaveBeenCalled();
   });
 

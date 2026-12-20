@@ -34,9 +34,11 @@ export function errorHandler(
 
   // Handle known operational errors
   if (err instanceof AppError) {
+    const details = err.details ?? ('errors' in err ? err.errors : undefined);
+
     return res.status(err.statusCode).json({
       error: err.message,
-      ...(err instanceof AppError && 'errors' in err && { details: err.errors }),
+      ...(details !== undefined && { details }),
     });
   }
 

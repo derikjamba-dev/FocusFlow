@@ -19,6 +19,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import beepWav from '../../assets/beep.wav';
+import type { ActiveSessionConflictResponse, FocusSession } from '../api/sessions';
 import { ACTIVE_SESSION_KEY, useCompleteSession, useStartSession, usePauseSession, useResumeSession, useActiveSession, useUpdateSession } from '../hooks/use-sessions';
 import { useTasks } from '../hooks/use-tasks';
 import { API_BASE_URL } from '../config';
@@ -70,6 +71,18 @@ async function ensureNotificationPermission(): Promise<void> {
   } catch {
     // The foreground service still runs; only the notification is hidden.
   }
+}
+
+/** Reads the session returned by the API when a 409 blocks a new session. */
+function getConflictingSession(err: unknown): FocusSession | null {
+  if (!axios.isAxiosError(err) || err.response?.status !== 409) {
+    return null;
+  }
+
+  const data = err.response?.data as Partial<ActiveSessionConflictResponse> | undefined;
+  return data?.details?.code === 'ACTIVE_SESSION_EXISTS'
+    ? data.details.session
+    : null;
 }
 
 export default function TimerScreen({ navigation }: any) {
@@ -397,6 +410,46 @@ export default function TimerScreen({ navigation }: any) {
         try {
           session = await startSession.mutateAsync(selectedTask?.id);
         } catch (err) {
+          const conflictSession = getConflictingSession(err);
+          if (conflictSession) {
+            let adopted = conflictSession;
+
+            // A paused session cannot simply be resumed locally: the server
+            // must stop counting the paused interval first.
+            if (adopted.pausedAt) {
+              try {
+                adopted = await resumeSession.mutateAsync(adopted.id);
+              } catch {
+                Alert.alert('Erro', 'Não foi possível retomar a sessão ativa.');
+                return;
+              }
+            }
+
+            const left = Math.max(0, Math.round(total - adopted.duration));
+
+            useAppStore.getState().setActiveSession(adopted);
+            queryClient.setQueryData(ACTIVE_SESSION_KEY, adopted);
+
+            if (left <= 0) {
+              setRemaining(0);
+              setRunning(false);
+              void finishActiveSession(adopted.id, true, noteRef.current);
+              return;
+            }
+
+            cancelNativeFinish();
+            const endsAtMs = Date.now() + left * 1000;
+            endAtRef.current = endsAtMs;
+
+            await startBlocking();
+            scheduleNativeFinish(adopted, endsAtMs);
+            void ensureNotificationPermission();
+            setRemaining(left);
+            setRunning(true);
+            refreshBlockState();
+            return;
+          }
+
           const detail = axios.isAxiosError(err)
             ? (err.response?.data?.error as string | undefined) ||
               (err.response?.data?.message as string | undefined) ||
@@ -440,8 +493,10 @@ export default function TimerScreen({ navigation }: any) {
     stopBlocking,
     cancelNativeFinish,
     scheduleNativeFinish,
+    finishActiveSession,
     startBlocking,
     refreshBlockState,
+    queryClient,
   ]);
 
   const selectPreset = (idx: number) => {
@@ -504,7 +559,7 @@ export default function TimerScreen({ navigation }: any) {
         >
           <Text style={styles.metaLabel}>Task</Text>
           <Text style={styles.metaValue} numberOfLines={1}>
-            {selectedTask?.title ?? 'No task'}
+            {selectedTask?.title ?? activeSession?.task?.title ?? 'No task'}
           </Text>
         </Pressable>
 

@@ -1,4 +1,5 @@
 import type {
+  ActiveSessionConflictResponse,
   CompleteSessionInput,
   FocusSession,
   SessionListResponse,
@@ -8,6 +9,7 @@ import type {
 import { apiClient } from './client';
 
 export type {
+  ActiveSessionConflictResponse,
   CompleteSessionInput,
   FocusSession,
   SessionListResponse,

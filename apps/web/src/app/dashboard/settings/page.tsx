@@ -39,7 +39,7 @@ export default function SettingsPage() {
   const sendTest = () => {
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification('FocusFlow', { body: 'Notifications are working.' });
+        new Notification('FocusFlow', { body: t('settings.notifications.granted') });
       }
     } catch {
       // ignore
@@ -175,7 +175,7 @@ export default function SettingsPage() {
               {t('settings.notifications.test')}
             </Button>
             <Button size="sm" variant="ghost" onClick={sendTest} disabled={permission !== 'granted'}>
-              Test
+              {t('settings.notifications.test')}
             </Button>
           </div>
         </section>

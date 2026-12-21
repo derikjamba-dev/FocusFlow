@@ -50,3 +50,6 @@ Thumbs.db
 
 # Browser automation artifacts
 .playwright-mcp
+CLAUDE.md
+docs/audit_report.html
+docs/NEXT_STEP.md

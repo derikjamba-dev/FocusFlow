@@ -18,26 +18,26 @@ function parseDateInput(date: string | Date): Date {
   return new Date(date);
 }
 
-export function formatDate(date: string | Date): string {
+export function formatDate(date: string | Date, locale = 'en-US'): string {
   const d = parseDateInput(date);
-  return d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-export function formatRelative(date: string | Date): string {
+export function formatRelative(date: string | Date, locale = 'en-US'): string {
   const d = typeof date === 'string' ? new Date(date) : date;
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
 
   const dStr = d.toDateString();
-  if (dStr === today.toDateString()) return 'Today';
-  if (dStr === yesterday.toDateString()) return 'Yesterday';
-  return formatDate(d);
+  if (dStr === today.toDateString()) return locale.startsWith('pt') ? 'Hoje' : 'Today';
+  if (dStr === yesterday.toDateString()) return locale.startsWith('pt') ? 'Ontem' : 'Yesterday';
+  return formatDate(d, locale);
 }
 
-export function formatTime(date: string | Date): string {
+export function formatTime(date: string | Date, locale = 'en-US'): string {
   const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Local calendar key (YYYY-MM-DD) — avoids UTC day flips near midnight. */
@@ -58,20 +58,22 @@ export function priorityColor(priority: string): string {
   }
 }
 
-export function priorityLabel(priority: string): string {
+export function priorityLabel(priority: string, locale = 'en-US'): string {
+  const pt = locale.startsWith('pt');
   switch (priority) {
-    case 'HIGH': return 'High';
-    case 'MEDIUM': return 'Medium';
-    case 'LOW': return 'Low';
+    case 'HIGH': return pt ? 'Alta' : 'High';
+    case 'MEDIUM': return pt ? 'Média' : 'Medium';
+    case 'LOW': return pt ? 'Baixa' : 'Low';
     default: return priority;
   }
 }
 
-export function statusLabel(status: string): string {
+export function statusLabel(status: string, locale = 'en-US'): string {
+  const pt = locale.startsWith('pt');
   switch (status) {
-    case 'ACTIVE': return 'Active';
-    case 'COMPLETED': return 'Done';
-    case 'DELETED': return 'Deleted';
+    case 'ACTIVE': return pt ? 'Ativa' : 'Active';
+    case 'COMPLETED': return pt ? 'Concluída' : 'Done';
+    case 'DELETED': return pt ? 'Eliminada' : 'Deleted';
     default: return status;
   }
 }

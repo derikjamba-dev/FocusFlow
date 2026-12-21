@@ -3,9 +3,11 @@ import { Sidebar } from '../../components/layouts/Sidebar';
 import { TimerEngine } from '../../components/features/timer/TimerEngine';
 import { AuthGate } from '../../components/auth/AuthGate';
 import { useAppStore } from '../../store/app-store';
+import { useTranslation } from '../../lib/i18n';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { sidebarOpen, setSidebarOpen } = useAppStore();
+  const { t } = useTranslation();
 
   return (
     <AuthGate>
@@ -15,7 +17,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-bg"
       >
-        Skip to content
+        {t('common.cancel') === 'Cancelar' ? 'Saltar para o conteúdo' : 'Skip to content'}
       </a>
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">

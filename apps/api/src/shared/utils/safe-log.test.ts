@@ -9,6 +9,8 @@ describe('redactForLog', () => {
         currentPassword: 'old-secret',
         accessCode: 'invite-secret',
         token: 'jwt-secret',
+        clientSecret: 'client-secret',
+        privateKey: 'private-key-secret',
       },
       list: [{ newPassword: 'new-secret' }],
     }) as Record<string, any>;
@@ -18,6 +20,8 @@ describe('redactForLog', () => {
     expect(result.nested.currentPassword).toBe('[REDACTED]');
     expect(result.nested.accessCode).toBe('[REDACTED]');
     expect(result.nested.token).toBe('[REDACTED]');
+    expect(result.nested.clientSecret).toBe('[REDACTED]');
+    expect(result.nested.privateKey).toBe('[REDACTED]');
     expect(result.list[0].newPassword).toBe('[REDACTED]');
     expect(JSON.stringify(result)).not.toContain('secret');
   });

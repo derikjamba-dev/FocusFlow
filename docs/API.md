@@ -1,16 +1,14 @@
 # 📡 FocusFlow API Documentation
 
-> FocusFlow is **multi-user**: every task, project, focus session and statistic
-> belongs to exactly one account. All `/api/v1` endpoints below (except
-> `/auth/register` and `/auth/login`) require a Bearer token and only ever
-> return rows owned by the authenticated user.
->
-> Registration is invite-only. The **first** account claims the pre-existing
-> workspace (all rows created before auth existed) using
-> `AUTH_BOOTSTRAP_TOKEN`; later accounts need `AUTH_INVITE_CODE`.
+**Base URL:** `http://localhost:4000/api/v1` (development)
+**Production:** `https://focusflow-api-6a4f.onrender.com/api/v1`
 
-Base URL: `http://localhost:4000/api/v1` (development)  
-Production: `https://focusflow-api-6a4f.onrender.com/api/v1`
+> **Note:** This project is designed as a **single-user/local** productivity app.
+> Authentication is implemented via JWT, but data is organized by user for
+> future multi-user support. The current model works without requiring authentication
+> setup for local development.
+
+---
 
 ## Authentication
 
@@ -39,9 +37,9 @@ requires the invite code.
 **Request Body:**
 ```json
 {
+  "name": "John Doe",
   "email": "user@example.com",
   "password": "SecurePassword123",
-  "name": "John Doe",
   "accessCode": "bootstrap-or-invite-code"
 }
 ```
@@ -151,9 +149,11 @@ because the token version changed.
 **Query Parameters:**
 - `page` (optional): Page number (default: 1)
 - `limit` (optional): Items per page (default: 20, max: 100)
-- `status` (optional): ACTIVE | COMPLETED
+- `status` (optional): ACTIVE | COMPLETED | DELETED
 - `priority` (optional): LOW | MEDIUM | HIGH
-- `sortBy` (optional): createdAt | dueDate | priority (default: createdAt)
+- `projectId` (optional): Filter by project
+- `search` (optional): Search in title/description/tags
+- `sortBy` (optional): createdAt | updatedAt | dueDate | priority | title | completedAt | sortOrder (default: createdAt)
 
 **Response:** `200 OK`
 ```json
@@ -162,18 +162,36 @@ because the token version changed.
     {
       "id": "clx456def",
       "title": "Complete project proposal",
+      "description": "Write the full proposal document",
       "dueDate": "2024-03-25T00:00:00.000Z",
       "priority": "HIGH",
       "status": "ACTIVE",
       "createdAt": "2024-03-20T10:00:00.000Z",
-      "focusSessionsCount": 3
+      "updatedAt": "2024-03-20T10:00:00.000Z",
+      "completedAt": null,
+      "focusSessionsCount": 3,
+      "tags": ["work", "proposal"],
+      "sortOrder": 0,
+      "recurrence": "NONE",
+      "projectId": "clx789ghi",
+      "parentId": null,
+      "project": {
+        "id": "clx789ghi",
+        "name": "Work",
+        "color": "#7c6af7"
+      },
+      "subtasks": [
+        { "id": "clxabc123", "title": "Research competitors", "status": "COMPLETED" },
+        { "id": "clxdef456", "title": "Write sections", "status": "ACTIVE" }
+      ]
     }
   ],
   "meta": {
     "total": 42,
     "page": 1,
     "limit": 20,
-    "totalPages": 3
+    "totalPages": 3,
+    "hasMore": true
   }
 }
 ```
@@ -182,18 +200,27 @@ because the token version changed.
 
 **GET** `/tasks/next`
 
-Returns the next task to work on based on smart prioritization.
+Returns the next task to work on based on smart prioritization (overdue first,
+then by priority, then by due date).
 
 **Response:** `200 OK`
 ```json
 {
   "id": "clx456def",
   "title": "Complete project proposal",
+  "description": null,
   "dueDate": "2024-03-25T00:00:00.000Z",
   "priority": "HIGH",
   "status": "ACTIVE",
   "createdAt": "2024-03-20T10:00:00.000Z",
-  "focusSessionsCount": 3
+  "updatedAt": "2024-03-20T10:00:00.000Z",
+  "completedAt": null,
+  "focusSessionsCount": 0,
+  "tags": [],
+  "sortOrder": 0,
+  "recurrence": null,
+  "projectId": null,
+  "parentId": null
 }
 ```
 
@@ -205,8 +232,13 @@ Returns the next task to work on based on smart prioritization.
 ```json
 {
   "title": "Write documentation",
+  "description": "Document the new API features",
   "dueDate": "2024-03-30T00:00:00.000Z",
-  "priority": "MEDIUM"
+  "priority": "MEDIUM",
+  "tags": ["docs", "api"],
+  "projectId": "clx789ghi",
+  "parentId": null,
+  "recurrence": "NONE"
 }
 ```
 
@@ -215,11 +247,19 @@ Returns the next task to work on based on smart prioritization.
 {
   "id": "clx789ghi",
   "title": "Write documentation",
+  "description": "Document the new API features",
   "dueDate": "2024-03-30T00:00:00.000Z",
   "priority": "MEDIUM",
   "status": "ACTIVE",
   "createdAt": "2024-03-20T11:00:00.000Z",
-  "focusSessionsCount": 0
+  "updatedAt": "2024-03-20T11:00:00.000Z",
+  "completedAt": null,
+  "focusSessionsCount": 0,
+  "tags": ["docs", "api"],
+  "sortOrder": 0,
+  "recurrence": "NONE",
+  "projectId": "clx789ghi",
+  "parentId": null
 }
 ```
 
@@ -232,7 +272,8 @@ Returns the next task to work on based on smart prioritization.
 {
   "title": "Updated title",
   "priority": "HIGH",
-  "dueDate": "2024-03-28T00:00:00.000Z"
+  "dueDate": "2024-03-28T00:00:00.000Z",
+  "description": "Updated description"
 }
 ```
 
@@ -242,13 +283,34 @@ Returns the next task to work on based on smart prioritization.
 
 **POST** `/tasks/:id/complete`
 
+Marks task as completed with current timestamp.
+
 **Response:** `200 OK`
+```json
+{
+  "id": "clx456def",
+  "title": "Complete project proposal",
+  "status": "COMPLETED",
+  "completedAt": "2024-03-20T15:30:00.000Z",
+  "...": "full task object"
+}
+```
 
 ### Delete Task
 
 **DELETE** `/tasks/:id`
 
+Soft delete - task moves to DELETED status and won't appear in listings.
+
 **Response:** `204 No Content`
+
+### Restore Task
+
+**POST** `/tasks/:id/restore`
+
+Restore a soft-deleted task.
+
+**Response:** `200 OK`
 
 ---
 
@@ -261,7 +323,9 @@ Returns the next task to work on based on smart prioritization.
 **Request Body:**
 ```json
 {
-  "taskId": "clx456def"
+  "taskId": "clx456def",
+  "id": "optional-client-uuid",
+  "startedAt": "2024-03-20T14:00:00.000Z"
 }
 ```
 
@@ -277,6 +341,7 @@ Returns the next task to work on based on smart prioritization.
   "pausedAt": null,
   "lastResumedAt": "2024-03-20T14:00:00.000Z",
   "accumulatedSeconds": 0,
+  "note": null,
   "task": {
     "id": "clx456def",
     "title": "Complete project proposal",
@@ -285,8 +350,34 @@ Returns the next task to work on based on smart prioritization.
 }
 ```
 
-Returns `409` if another session is already active. Sessions left open for
-longer than `SESSION_MAX_HOURS` (default 6) are auto-closed first.
+Returns `409` if another session is already active for this user. The error includes the
+open session so the client can resume/reuse it instead of starting a parallel timer:
+
+```json
+{
+  "error": "An active session already exists",
+  "details": {
+    "code": "ACTIVE_SESSION_EXISTS",
+    "session": {
+      "id": "cls123abc",
+      "taskId": "clx456def",
+      "startedAt": "2024-03-20T14:00:00.000Z",
+      "endedAt": null,
+      "duration": 92,
+      "completed": false,
+      "pausedAt": null,
+      "lastResumedAt": "2024-03-20T14:00:00.000Z",
+      "accumulatedSeconds": 0,
+      "note": null,
+      "task": {
+        "id": "clx456def",
+        "title": "Complete project proposal",
+        "priority": "HIGH"
+      }
+    }
+  }
+}
+```
 
 ### Get Active Session
 
@@ -294,7 +385,19 @@ longer than `SESSION_MAX_HOURS` (default 6) are auto-closed first.
 
 **Response:** `200 OK`
 ```json
-{ "data": { "id": "cls123abc", "endedAt": null, "pausedAt": null } }
+{
+  "data": {
+    "id": "cls123abc",
+    "taskId": "clx456def",
+    "startedAt": "2024-03-20T14:00:00.000Z",
+    "endedAt": null,
+    "duration": 0,
+    "completed": false,
+    "pausedAt": null,
+    "lastResumedAt": "2024-03-20T14:00:00.000Z",
+    "accumulatedSeconds": 300
+  }
+}
 ```
 
 Returns `{ "data": null }` when there is no open session.
@@ -305,35 +408,53 @@ Returns `{ "data": null }` when there is no open session.
 
 Accumulates focused seconds and stops counting time. Idempotent.
 
+**Request Body:**
+```json
+{
+  "pausedAt": "2024-03-20T14:05:00.000Z"
+}
+```
+
+**Response:** `200 OK`
+
 ### Resume Session
 
 **POST** `/sessions/:id/resume`
 
 Resumes counting focused seconds. Idempotent.
 
+**Request Body:**
+```json
+{
+  "resumedAt": "2024-03-20T14:10:00.000Z"
+}
+```
+
+**Response:** `200 OK`
+
 ### Complete Session
 
 **POST** `/sessions/:id/complete`
 
-**Request Body (optional):**
-```json
-{ "completed": true }
-```
-
-`completed: false` marks a stopped/interrupted session. `duration` contains
-only actually focused seconds (pauses excluded).
-
-### Get Sessions
-
-**GET** `/sessions?page=1&limit=20&taskId=clx456def`
-
-**Response:** `200 OK`
+**Request Body:**
 ```json
 {
-  "data": [],
-  "meta": { "total": 0, "page": 1, "limit": 20, "totalPages": 0, "hasMore": false }
+  "completed": true,
+  "note": "Good focused session",
+  "endedAt": "2024-03-20T14:25:00.000Z"
 }
 ```
+
+`completed: false` marks a stopped/interrupted session.
+`duration` contains only actually focused seconds (pauses excluded).
+
+**Response:** `200 OK`
+
+### Update Session
+
+**PATCH** `/sessions/:id`
+
+Update session note.
 
 ---
 
@@ -388,7 +509,11 @@ only actually focused seconds (pauses excluded).
   "days": [
     { "date": "2024-03-14", "tasksCompleted": 3, "focusSessions": 5, "focusMinutes": 120, "streakCount": 12 }
   ],
-  "dailyBreakdown": []
+  "dailyBreakdown": [
+    { "date": "2024-03-14", "tasksCompleted": 3, "focusSessions": 5, "focusMinutes": 120, "streakCount": 12 }
+  ],
+  "thisWeek": { "tasksCompleted": 14, "focusSessions": 21, "focusMinutes": 525 },
+  "previousWeek": { "tasksCompleted": 14, "focusSessions": 21, "focusMinutes": 525 }
 }
 ```
 
@@ -409,13 +534,53 @@ only actually focused seconds (pauses excluded).
   "productiveDays": 20,
   "priorityBreakdown": { "LOW": 10, "MEDIUM": 40, "HIGH": 40 },
   "days": [],
-  "dailyBreakdown": []
+  "dailyBreakdown": [],
+  "totalFocusHours": 60,
+  "averageTasksPerDay": 3,
+  "averageFocusMinutesPerDay": 120
 }
+```
+
+### Get Insights
+
+**GET** `/stats/insights`
+
+Advanced insights with focus breakdown by task, project, and productive hours.
+
+**Response:** `200 OK`
+```json
+{
+  "thisWeek": { "tasksCompleted": 10, "focusSessions": 15, "focusMinutes": 300 },
+  "previousWeek": { "tasksCompleted": 8, "focusSessions": 12, "focusMinutes": 240 },
+  "focusByTask": [
+    { "id": "task123", "label": "Task Name", "color": "#7c6af7", "focusMinutes": 120, "focusSessions": 8 }
+  ],
+  "focusByProject": [
+    { "id": "proj123", "label": "Project Name", "color": "#7c6af7", "focusMinutes": 200, "focusSessions": 12 }
+  ],
+  "productiveHours": [
+    { "hour": 9, "focusMinutes": 45, "focusSessions": 3 },
+    { "hour": 14, "focusMinutes": 30, "focusSessions": 2 }
+  ]
+}
+```
+
+### Export Sessions CSV
+
+**GET** `/stats/export?from=2024-03-01&to=2024-03-31`
+
+**Response:** `200 OK` (CSV text)
+```csv
+startedAt,endedAt,durationMinutes,completed,task,project,note
+2024-03-20T14:00:00.000Z,2024-03-20T14:25:00.000Z,25,yes,Task Name,Project,
 ```
 
 ---
 
 ## User Endpoints
+
+Note: The user model exists but this is a single-user app. Endpoints work but
+the primary use case is local/personal use.
 
 ### Get Profile
 
@@ -436,47 +601,6 @@ only actually focused seconds (pauses excluded).
   }
 }
 ```
-
-### Update Profile
-
-**PATCH** `/users/me`
-
-**Request Body:**
-```json
-{
-  "name": "Jane Doe",
-  "email": "newemail@example.com"
-}
-```
-
-**Response:** `200 OK`
-
-### Change Password
-
-**POST** `/users/change-password`
-
-**Request Body:**
-```json
-{
-  "currentPassword": "OldPassword123",
-  "newPassword": "NewSecurePassword456"
-}
-```
-
-**Response:** `200 OK`
-
-### Delete Account
-
-**DELETE** `/users/me`
-
-**Request Body:**
-```json
-{
-  "password": "MyPassword123"
-}
-```
-
-**Response:** `200 OK`
 
 ---
 
@@ -505,7 +629,7 @@ only actually focused seconds (pauses excluded).
 ### 403 Forbidden
 ```json
 {
-  "error": "This feature requires a Pro subscription"
+  "error": "This feature requires permission"
 }
 ```
 
@@ -513,6 +637,13 @@ only actually focused seconds (pauses excluded).
 ```json
 {
   "error": "Resource not found"
+}
+```
+
+### 409 Conflict
+```json
+{
+  "error": "Session already active"
 }
 ```
 
@@ -558,7 +689,8 @@ Paginated endpoints return:
     "total": 100,
     "page": 1,
     "limit": 20,
-    "totalPages": 5
+    "totalPages": 5,
+    "hasMore": true
   },
   "links": {
     "self": "/api/v1/tasks?page=1&limit=20",
@@ -572,7 +704,7 @@ Paginated endpoints return:
 
 ## Health Check
 
-**GET** `/health`
+### GET** `/health`
 
 **Response:** `200 OK`
 ```json
@@ -583,7 +715,7 @@ Paginated endpoints return:
 }
 ```
 
-**GET** `/health/ready`
+### GET** `/health/ready`
 
 **Response:** `200 OK`
 ```json
@@ -598,10 +730,6 @@ Paginated endpoints return:
 
 ---
 
-## Postman Collection
+## Need help?
 
-Import the Postman collection: `docs/FocusFlow.postman_collection.json`
-
----
-
-**Need help?** Open an issue on GitHub!
+Open an issue on GitHub or consult the [Architecture Overview](./architecture.md).

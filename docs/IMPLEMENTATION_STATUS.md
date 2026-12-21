@@ -2,7 +2,7 @@
 
 Tracks what is implemented and what needs improvement.
 
-**Last Updated:** 2026-12-14
+**Last Updated:** 2026-12-21
 
 ---
 
@@ -13,7 +13,7 @@ Tracks what is implemented and what needs improvement.
 | Authentication | ✅ Implemented | JWT auth, single-user mode |
 | Timer (Global Persistent) | ✅ Implemented | Absolute timestamps, background support |
 | Sessions | ✅ Implemented | Linked to tasks, pause/resume, notes |
-| Tasks | ✅ 95% Done | CRUD, subtasks, recurrence, bulk actions |
+| Tasks | ✅ Implemented | CRUD, subtasks, recurrence, bulk actions, drag & drop ordering (web) |
 | Analytics | ✅ Implemented | Streaks, breakdown, CSV export |
 | Settings & i18n | ⚠️ Partial | Theme, language switcher; page content English |
 | Mobile App Blocking | ⚠️ Partial | Accessibility consent, icons; missing scheduling |
@@ -55,7 +55,7 @@ Tracks what is implemented and what needs improvement.
 - [x] Bulk complete/delete (`POST /tasks/bulk`)
 - [x] Undo after delete (`POST /tasks/:id/restore`)
 - [x] Drag & drop API ready (`POST /tasks/reorder`, `sortOrder` field)
-- [ ] Drag & drop UI implementation (pending)
+- [x] Drag & drop UI implementation (web Active list: drag handle + keyboard move, optimistic update)
 
 ---
 
@@ -81,16 +81,16 @@ Tracks what is implemented and what needs improvement.
 - [x] Skip-to-content link, `aria-current` on navigation
 
 ### Open Issues
-- [ ] Full page translation in Portuguese (navigation and Settings respond; content is English)
-- [ ] Notification permission should only request once or when denied
+- [x] Main dashboard pages translated in Portuguese (EN/PT toggle) — dashboard, tasks, agenda, sessions, analytics, profile, settings, timer, onboarding
+- [ ] Validate notification permission UX on real mobile devices after reinstall/permission reset (code persists one-time prompt)
 
 ### Audit Findings (Code-Review)
 
 | Priority | Issue | Location | Status |
 |----------|-------|----------|--------|
-| High | Idempotency middleware ignores query params | `apps/api/src/shared/middleware/idempotency.ts:15` | Needs fix |
-| High | Cache invalidation key mismatch | `apps/api/src/shared/services/cache.service.ts` | Needs fix |
-| Medium | Redaction regex misses common keys | `apps/api/src/shared/utils/safe-log.ts` | Needs fix |
+| High | Idempotency middleware ignores query params | `apps/api/src/shared/middleware/idempotency.ts:15` | Fixed |
+| High | Cache invalidation key mismatch | `apps/api/src/shared/services/cache.service.ts` | Fixed |
+| Medium | Redaction regex misses common keys | `apps/api/src/shared/utils/safe-log.ts` | Fixed |
 
 ---
 
@@ -127,26 +127,27 @@ Tracks what is implemented and what needs improvement.
 
 | # | Bug | Impact | Status |
 |---|-----|--------|--------|
-| 1 | Task list rendering bug (Web) | Dashboard shows "No active tasks" | ? Fixed (hook normalizes API envelope) |
-| 2 | Orphan session problem | Sessions stuck open forever | ? Fixed (`SESSION_MAX_HOURS`, default 6h) |
-| 3 | Cache invalidation key mismatch | Stale data, up to 60s delay | ? Fixed (`sessions:${userId}:*` invalidation) |
-| 4 | Idempotency ignores query params | Stale cached responses | ? Fixed (fingerprint includes query string) |
-| 5 | Notification permission requested every time | Bad user experience | ? Fixed (web/mobile request only when relevant/once) |
-| 6 | Time zone boundary issues | Streak breaks near midnight PT/BR | ? Fixed (local date keys; date-only parsing) |
+| 1 | Task list rendering bug (Web) | Dashboard shows "No active tasks" | Fixed (hook normalizes API envelope) |
+| 2 | Orphan session problem | Sessions stuck open forever | Fixed (`SESSION_MAX_HOURS`, default 6h) |
+| 3 | Cache invalidation key mismatch | Stale data, up to 60s delay | Fixed (`sessions:${userId}:*` / `stats:v4:${userId}:*` invalidation) |
+| 4 | Idempotency ignores query params | Stale cached responses | Fixed (fingerprint includes query string) |
+| 5 | Notification permission requested every time | Bad user experience | Fixed in code (web explicit action; mobile one-time prompt) |
+| 6 | Time zone boundary issues | Streak breaks near midnight PT/BR | Fixed (local date keys; date-only parsing) |
 
 ---
 
 ## Technical Debt / Improvements
 
 ### Backend
-- [ ] Validate `page`, `limit`, `sortBy` queries with Zod
-- [ ] Implement session auto-expiry (6h default)
-- [ ] Remove build artifacts from git (`apps/api/dist`, `.gradle/`, etc.)
-- [ ] Add unit/integration tests (Jest configured but no test files)
+- [x] Validate main list/query params with Zod (tasks/sessions/projects/stats); keep as regression checklist for new endpoints
+- [x] Implement session auto-expiry (6h default, `SESSION_MAX_HOURS`)
+- [x] Safe-log redaction hardened (`pwd`/`jwt`/`clientSecret`/`privateKey`/`credential`)
+- [ ] Remove build artifacts from git if they reappear (`apps/api/dist`, `.gradle/`, etc.) — currently not tracked
+- [ ] Add more integration/E2E tests (API unit/service tests exist; 50 passing)
 
 ### Frontend
 - [x] Fix task list data normalization
-- [ ] Implement drag & drop task ordering UI
+- [x] Implement drag & drop task ordering UI (web)
 - [ ] Complete Portuguese translation for all pages
 - [x] Sync pause state with server
 
@@ -154,8 +155,8 @@ Tracks what is implemented and what needs improvement.
 - [x] Docker Compose files exist at `infrastructure/docker/`
 - [x] `CONTRIBUTING.md` exists at repository root
 - [x] `LICENSE` file exists at repository root
-- [ ] Fix ESLint configuration
-- [ ] Remove unused scaffold files (root `App.jsx`, `index.html`, vite.svg)
+- [x] Fix ESLint configuration / lint errors (root lint passes)
+- [x] Remove unused scaffold files (root `App.jsx`, `index.html`, vite.svg) — none tracked/found
 
 ---
 

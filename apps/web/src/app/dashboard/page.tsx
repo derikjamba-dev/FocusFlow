@@ -1,4 +1,4 @@
-'use client';
+"use client";
 import { useState } from 'react';
 import { useDailyStats, useStreak, useWeeklyStats } from '../../lib/hooks/use-stats';
 import { useTasks, useCompleteTask } from '../../lib/hooks/use-tasks';
@@ -11,7 +11,8 @@ import { OnboardingCard } from '../../components/features/onboarding/OnboardingC
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
-import { formatDuration, formatRelative, localDateKey } from '../../lib/utils';
+import { formatDuration, formatRelative } from '../../lib/utils';
+import { useTranslation } from '../../lib/i18n';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -37,7 +38,7 @@ function WeekChart({ data }: { data: any[] }) {
         return (
           <div key={i} className="flex-1 flex flex-col items-center gap-1">
             <div
-              title={`${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h focus`}
+              title={`${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h`}
               className="w-full bg-purple/60 hover:bg-purple rounded-t transition-colors cursor-pointer"
               style={{ height: `${pct}%` }}
             />
@@ -53,6 +54,7 @@ export default function DashboardPage() {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const { activeSession } = useAppStore();
   const completeSession = useCompleteSession();
+  const { t, locale } = useTranslation();
   // Hydrate the persisted timer/banner from the server after a reload.
   useActiveSession();
 
@@ -66,6 +68,7 @@ export default function DashboardPage() {
   const focusHours = daily ? (daily.focusMinutes / 60).toFixed(1) : '—';
   const streak = streakData?.streak ?? 0;
   const weekBreakdown = weekly?.dailyBreakdown ?? [];
+  const dateLocale = locale === 'pt' ? 'pt-PT' : 'en-US';
 
   return (
     <div className="p-5 lg:p-7 max-w-[1400px] mx-auto">
@@ -76,15 +79,15 @@ export default function DashboardPage() {
       {activeSession && (
         <div className="flex items-center gap-3 bg-accent/10 border border-accent/20 rounded-xl px-4 py-3 mb-6">
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse-slow flex-shrink-0" />
-          <span className="text-sm text-accent font-medium">Focus session active</span>
-          <span className="text-sm text-muted ml-1">— {activeSession.task?.title ?? 'No task'}</span>
+          <span className="text-sm text-accent font-medium">{t('dashboard.focusSessionActive')}</span>
+          <span className="text-sm text-muted ml-1">— {activeSession.task?.title ?? t('common.noTask')}</span>
           <Button
             variant="ghost"
             size="sm"
             className="ml-auto text-muted hover:text-red"
             onClick={() => completeSession.mutate({ id: activeSession.id, completed: false })}
           >
-            End Session
+            {t('dashboard.endSession')}
           </Button>
         </div>
       )}
@@ -92,11 +95,11 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-text">Dashboard</h1>
-          <p className="text-sm text-muted mt-0.5">{new Date().toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+          <h1 className="font-serif text-2xl font-bold text-text">{t('dashboard.title')}</h1>
+          <p className="text-sm text-muted mt-0.5">{new Date().toLocaleDateString(dateLocale, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
         </div>
         <Button variant="primary" size="sm" onClick={() => setTaskModalOpen(true)}>
-          + New Task
+          {t('dashboard.newTask')}
         </Button>
       </div>
 
@@ -105,10 +108,10 @@ export default function DashboardPage() {
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-          <StatCard label="Tasks Done" value={`${daily?.tasksCompleted ?? 0}`} sub="today" color="text-accent" />
-          <StatCard label="Focus Time" value={`${focusHours}h`} sub="today" color="text-purple2" />
-          <StatCard label="Sessions" value={`${daily?.focusSessions ?? 0}`} sub="today" color="text-blue" />
-          <StatCard label="Streak" value={`${streak}`} sub={streak === 1 ? 'day' : 'days'} color="text-amber" />
+          <StatCard label={t('dashboard.tasksDone')} value={`${daily?.tasksCompleted ?? 0}`} sub={t('common.today')} color="text-accent" />
+          <StatCard label={t('dashboard.focusTime')} value={`${focusHours}h`} sub={t('common.today')} color="text-purple2" />
+          <StatCard label={t('dashboard.sessions')} value={`${daily?.focusSessions ?? 0}`} sub={t('common.today')} color="text-blue" />
+          <StatCard label={t('dashboard.streak')} value={`${streak}`} sub={streak === 1 ? t('dashboard.day') : t('dashboard.days')} color="text-amber" />
         </div>
       )}
 
@@ -120,7 +123,7 @@ export default function DashboardPage() {
 
           {/* Weekly chart */}
           {weekBreakdown.length > 0 && (
-            <Card header={<span className="text-sm font-semibold text-text">Weekly Focus</span>}>
+            <Card header={<span className="text-sm font-semibold text-text">{t('dashboard.weeklyFocus')}</span>}>
               <div className="px-5 pb-4">
                 <WeekChart data={weekBreakdown} />
               </div>
@@ -131,14 +134,14 @@ export default function DashboardPage() {
           <Card
             header={
               <>
-                <span className="text-sm font-semibold text-text">Active Tasks</span>
-                <Button variant="ghost" size="sm" onClick={() => setTaskModalOpen(true)}>+ Add</Button>
+                <span className="text-sm font-semibold text-text">{t('dashboard.activeTasks')}</span>
+                <Button variant="ghost" size="sm" onClick={() => setTaskModalOpen(true)}>{t('dashboard.add')}</Button>
               </>
             }
           >
             <div className="px-5 py-1">
               {tasksData?.tasks?.length === 0 && (
-                <p className="text-sm text-muted text-center py-6">No active tasks — great work!</p>
+                <p className="text-sm text-muted text-center py-6">{t('dashboard.noActiveTasks')}</p>
               )}
               {(tasksData?.tasks ?? []).map((task: any) => (
                 <TaskRow
@@ -152,26 +155,26 @@ export default function DashboardPage() {
           </Card>
 
           {/* Recent sessions */}
-          <Card header={<span className="text-sm font-semibold text-text">Recent Sessions</span>}>
+          <Card header={<span className="text-sm font-semibold text-text">{t('dashboard.recentSessions')}</span>}>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className="text-left px-5 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">Task</th>
-                    <th className="text-left px-3 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">Duration</th>
-                    <th className="text-left px-3 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">When</th>
+                    <th className="text-left px-5 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">{t('dashboard.task')}</th>
+                    <th className="text-left px-3 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">{t('dashboard.duration')}</th>
+                    <th className="text-left px-3 py-2.5 text-[11px] text-muted font-medium uppercase tracking-wide">{t('dashboard.when')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(sessionsData?.data ?? []).slice(0, 5).map((s: any) => (
                     <tr key={s.id} className="border-b border-border last:border-0 hover:bg-surface/50 transition-colors">
-                      <td className="px-5 py-3 text-xs text-text truncate max-w-[160px]">{s.task?.title ?? <span className="text-muted italic">No task</span>}</td>
+                      <td className="px-5 py-3 text-xs text-text truncate max-w-[160px]">{s.task?.title ?? <span className="text-muted italic">{t('common.noTask')}</span>}</td>
                       <td className="px-3 py-3 text-xs font-mono text-muted">{formatDuration(s.duration)}</td>
-                      <td className="px-3 py-3 text-xs text-muted">{formatRelative(s.startedAt)}</td>
+                      <td className="px-3 py-3 text-xs text-muted">{formatRelative(s.startedAt, dateLocale)}</td>
                     </tr>
                   ))}
                   {!sessionsData?.data?.length && (
-                    <tr><td colSpan={3} className="px-5 py-6 text-center text-sm text-muted">No sessions yet</td></tr>
+                    <tr><td colSpan={3} className="px-5 py-6 text-center text-sm text-muted">{t('dashboard.noSessionsYet')}</td></tr>
                   )}
                 </tbody>
               </table>
@@ -181,7 +184,7 @@ export default function DashboardPage() {
 
         {/* Right column — Timer */}
         <div>
-          <Card header={<span className="text-sm font-semibold text-text">Focus Timer</span>}>
+          <Card header={<span className="text-sm font-semibold text-text">{t('dashboard.focusTimer')}</span>}>
             <FocusTimer />
           </Card>
         </div>

@@ -1,4 +1,4 @@
-'use client';
+"use client";
 import { useEffect, useMemo, useState } from 'react';
 import {
   useTasks,
@@ -16,17 +16,19 @@ import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { cn } from '../../../lib/utils';
+import { useTranslation } from '../../../lib/i18n';
 
 const FILTERS = [
-  { label: 'All',      status: undefined },
-  { label: 'Active',   status: 'ACTIVE' },
-  { label: 'Done',     status: 'COMPLETED' },
-  { label: 'High',     status: undefined, priority: 'HIGH' },
+  { key: 'tasks.filter.all',      status: undefined },
+  { key: 'tasks.filter.active',   status: 'ACTIVE' },
+  { key: 'tasks.filter.done',     status: 'COMPLETED' },
+  { key: 'tasks.filter.high',     status: undefined, priority: 'HIGH' },
 ];
 
 const LIMIT = 25;
 
 export default function TasksPage() {
+  const { t } = useTranslation();
   const [filterIdx, setFilterIdx] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -48,6 +50,7 @@ export default function TasksPage() {
   }, [searchInput]);
 
   const filter = FILTERS[filterIdx];
+  const canReorder = filterIdx === 1 && !search && !projectId && page === 1;
   const { data, isLoading } = useTasks({
     status: filter.status,
     priority: (filter as any).priority,
@@ -55,7 +58,7 @@ export default function TasksPage() {
     search: search || undefined,
     page,
     limit: LIMIT,
-    sortBy: 'createdAt',
+    sortBy: canReorder ? 'sortOrder' : 'createdAt',
   });
 
   const completeTask = useCompleteTask();
@@ -69,6 +72,7 @@ export default function TasksPage() {
   const tasks = data?.tasks ?? [];
   const pageIds = useMemo(() => tasks.map((task) => task.id), [tasks]);
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const canReorderList = canReorder && tasks.length > 1 && !reorderTasks.isPending;
 
   const toggleSelect = (id: string) => {
     setSelected((current) =>
@@ -98,11 +102,20 @@ export default function TasksPage() {
     );
   };
 
-  const canReorder =
-    filterIdx === 1 && !search && !projectId && page === 1 && tasks.length > 1;
+  const moveTask = (taskId: string, direction: -1 | 1) => {
+    if (!canReorderList) return;
+    const ids = tasks.map((task) => task.id);
+    const from = ids.indexOf(taskId);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    const next = [...ids];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    reorderTasks.mutate({ ids: next });
+  };
 
   const handleDrop = (targetId: string) => {
-    if (!canReorder || !dragId || dragId === targetId) {
+    if (!canReorderList || !dragId || dragId === targetId) {
       setDragId(null);
       setDragOverId(null);
       return;
@@ -128,10 +141,10 @@ export default function TasksPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-text">Tasks</h1>
-          <p className="text-sm text-muted mt-0.5">{data?.total ?? 0} total</p>
+          <h1 className="font-serif text-2xl font-bold text-text">{t('tasks.title')}</h1>
+          <p className="text-sm text-muted mt-0.5">{t('common.total', { count: data?.total ?? 0 })}</p>
         </div>
-        <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>+ New Task</Button>
+        <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>{t('tasks.newTask')}</Button>
       </div>
 
       {/* Toolbar */}
@@ -139,17 +152,17 @@ export default function TasksPage() {
         <input
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search tasks..."
-          aria-label="Search tasks"
+          placeholder={t('tasks.search')}
+          aria-label={t('tasks.search')}
           className="flex-1 bg-card border border-border rounded-lg px-3.5 py-2.5 text-sm text-text placeholder-muted outline-none focus:border-accent/50 transition-colors"
         />
         <select
           value={projectId}
           onChange={(e) => { setProjectId(e.target.value); setPage(1); }}
-          aria-label="Filter by project"
+          aria-label={t('tasks.filterProject')}
           className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text outline-none focus:border-accent/60 transition-colors"
         >
-          <option value="">All projects</option>
+          <option value="">{t('tasks.allProjects')}</option>
           {projects.map((project) => (
             <option key={project.id} value={project.id}>{project.name}</option>
           ))}
@@ -157,7 +170,7 @@ export default function TasksPage() {
         <div className="flex gap-1.5">
           {FILTERS.map((f, i) => (
             <button
-              key={i}
+              key={f.key}
               onClick={() => { setFilterIdx(i); setPage(1); }}
               className={cn(
                 'px-3.5 py-2 rounded-lg text-xs font-medium border transition-all',
@@ -166,7 +179,7 @@ export default function TasksPage() {
                   : 'bg-transparent border-border text-muted hover:border-border2 hover:text-text',
               )}
             >
-              {f.label}
+              {t(f.key)}
             </button>
           ))}
         </div>
@@ -182,21 +195,27 @@ export default function TasksPage() {
               onChange={toggleSelectAll}
               className="h-4 w-4 rounded border-border2 bg-card accent-accent"
             />
-            Select page
+            {t('tasks.selectPage')}
           </label>
           <div className="flex items-center gap-2">
             {selected.length > 0 && (
               <>
-                <span className="text-xs text-muted">{selected.length} selected</span>
+                <span className="text-xs text-muted">{t('tasks.selected', { count: selected.length })}</span>
                 <Button size="sm" onClick={() => handleBulk('COMPLETE')} loading={bulkTasks.isPending}>
-                  Complete
+                  {t('tasks.complete')}
                 </Button>
                 <Button size="sm" variant="danger" onClick={() => handleBulk('DELETE')} loading={bulkTasks.isPending}>
-                  Delete
+                  {t('tasks.delete')}
                 </Button>
               </>
             )}
-            {canReorder && <span className="text-[11px] text-muted">Drag to reorder</span>}
+            {canReorder && !reorderTasks.isPending && tasks.length > 1 && (
+              <span className="text-[11px] text-muted">{t('tasks.dragHint')}</span>
+            )}
+            {reorderTasks.isPending && <span className="text-[11px] text-muted">{t('tasks.savingOrder')}</span>}
+            {canReorder && tasks.length <= 1 && (
+              <span className="text-[11px] text-muted">{t('tasks.addAnotherToReorder')}</span>
+            )}
           </div>
         </div>
       )}
@@ -208,41 +227,67 @@ export default function TasksPage() {
         ) : tasks.length === 0 ? (
           <EmptyState
             icon="◫"
-            title={search ? 'No matching tasks' : 'No tasks here'}
-            description={search ? 'Try a different search' : 'Create your first task to get started'}
-            action={!search ? { label: '+ New Task', onClick: () => setModalOpen(true) } : undefined}
+            title={search ? t('tasks.noMatching') : t('tasks.noTasks')}
+            description={search ? t('tasks.tryDifferentSearch') : t('tasks.createFirst')}
+            action={!search ? { label: t('tasks.newTask'), onClick: () => setModalOpen(true) } : undefined}
           />
         ) : (
           <div className="px-5 py-1">
-            {tasks.map((task) => (
+            {tasks.map((task, index) => (
               <div
                 key={task.id}
-                draggable={canReorder}
-                onDragStart={() => { if (canReorder) setDragId(task.id); }}
+                draggable={canReorderList}
+                onDragStart={() => { if (canReorderList) setDragId(task.id); }}
                 onDragOver={(event) => {
-                  if (!canReorder) return;
+                  if (!canReorderList) return;
                   event.preventDefault();
                   setDragOverId(task.id);
                 }}
                 onDragEnd={() => { setDragId(null); setDragOverId(null); }}
                 onDrop={() => handleDrop(task.id)}
                 className={cn(
-                  canReorder && 'cursor-grab active:cursor-grabbing',
+                  'flex items-start gap-2',
+                  canReorderList && 'cursor-grab active:cursor-grabbing',
                   dragId === task.id && 'opacity-50',
                   dragOverId === task.id && dragId !== task.id && 'border-l-2 border-accent/50 pl-1',
                 )}
               >
-                <TaskRow
-                  task={task}
-                  selectable
-                  selected={selected.includes(task.id)}
-                  onToggleSelect={toggleSelect}
-                  onComplete={(id) => completeTask.mutate(id)}
-                  onDelete={handleDelete}
-                  onAddSubtask={(parentId, title) =>
-                    createTask.mutate({ title, parentId })
-                  }
-                />
+                {canReorder && (
+                  <div className="mt-3 flex flex-col items-center gap-0.5 text-muted">
+                    <button
+                      type="button"
+                      aria-label={t('tasks.moveUp', { title: task.title })}
+                      disabled={!canReorderList || index === 0}
+                      onClick={() => moveTask(task.id, -1)}
+                      className="rounded px-1 text-[10px] leading-none hover:text-text disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      ▲
+                    </button>
+                    <span aria-hidden="true" className="text-[10px] leading-none">⋮⋮</span>
+                    <button
+                      type="button"
+                      aria-label={t('tasks.moveDown', { title: task.title })}
+                      disabled={!canReorderList || index === tasks.length - 1}
+                      onClick={() => moveTask(task.id, 1)}
+                      className="rounded px-1 text-[10px] leading-none hover:text-text disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      ▼
+                    </button>
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <TaskRow
+                    task={task}
+                    selectable
+                    selected={selected.includes(task.id)}
+                    onToggleSelect={toggleSelect}
+                    onComplete={(id) => completeTask.mutate(id)}
+                    onDelete={handleDelete}
+                    onAddSubtask={(parentId, title) =>
+                      createTask.mutate({ title, parentId })
+                    }
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -252,10 +297,10 @@ export default function TasksPage() {
       {/* Pagination */}
       {(data?.total ?? 0) > LIMIT && (
         <div className="flex items-center justify-between mt-4">
-          <span className="text-xs text-muted">Page {page} of {Math.ceil((data?.total ?? 1) / LIMIT)}</span>
+          <span className="text-xs text-muted">{t('common.pageOf', { page, total: Math.ceil((data?.total ?? 1) / LIMIT) })}</span>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>Prev</Button>
-            <Button size="sm" onClick={() => setPage((p) => p + 1)} disabled={!data?.hasMore}>Next</Button>
+            <Button size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>{t('common.prev')}</Button>
+            <Button size="sm" onClick={() => setPage((p) => p + 1)} disabled={!data?.hasMore}>{t('common.next')}</Button>
           </div>
         </div>
       )}
@@ -266,7 +311,7 @@ export default function TasksPage() {
           role="status"
           className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-text shadow-xl"
         >
-          Task deleted
+          {t('tasks.deleted')}
           <button
             onClick={() => {
               restoreTask.mutate(lastDeleted);
@@ -274,9 +319,9 @@ export default function TasksPage() {
             }}
             className="font-semibold text-accent hover:underline"
           >
-            Undo
+            {t('common.undo')}
           </button>
-          <button onClick={() => setLastDeleted(null)} aria-label="Dismiss" className="text-muted hover:text-text">
+          <button onClick={() => setLastDeleted(null)} aria-label={t('offline.dismiss')} className="text-muted hover:text-text">
             ✕
           </button>
         </div>

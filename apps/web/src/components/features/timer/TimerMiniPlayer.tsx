@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useAppStore } from '../../../store/app-store';
 import { useTimerControls } from '../../../lib/hooks/use-timer-controls';
 import { cn } from '../../../lib/utils';
+import { useTranslation } from '../../../lib/i18n';
 
 /**
  * Compact timer that lives in the sidebar, so the session stays visible and
@@ -14,6 +15,7 @@ export function TimerMiniPlayer() {
     timer.total || 25 * 60,
     selectedTask?.id,
   );
+  const { t } = useTranslation();
 
   const done = timer.remaining === 0;
   const visible = Boolean(activeSession) || timer.running || done;
@@ -23,7 +25,7 @@ export function TimerMiniPlayer() {
   const progress = total > 0 ? Math.min(Math.max(timer.remaining / total, 0), 1) : 0;
   const minutes = String(Math.floor(timer.remaining / 60)).padStart(2, '0');
   const seconds = String(timer.remaining % 60).padStart(2, '0');
-  const status = done ? 'Done' : timer.running ? 'Focusing' : 'Paused';
+  const status = done ? t('timer.done') : timer.running ? t('timer.focusing') : t('timer.paused');
 
   return (
     <div className="mx-3 mt-3 rounded-xl border border-border bg-card/60 p-3">
@@ -31,7 +33,7 @@ export function TimerMiniPlayer() {
         <Link
           href="/dashboard"
           className="min-w-0 flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-          aria-label="Open focus timer"
+          aria-label={t('dashboard.focusTimer')}
         >
           <span
             className={cn(
@@ -61,7 +63,7 @@ export function TimerMiniPlayer() {
           type="button"
           onClick={toggle}
           disabled={busy}
-          aria-label={timer.running ? 'Pause focus timer' : 'Start or resume focus timer'}
+          aria-label={timer.running ? t('timer.pauseTimer') : t('timer.startOrResume')}
           className={cn(
             'h-7 flex-1 rounded-md text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50',
             timer.running
@@ -69,17 +71,17 @@ export function TimerMiniPlayer() {
               : 'bg-accent/15 text-accent hover:bg-accent/25',
           )}
         >
-          {timer.running ? 'Pause' : done ? 'Start again' : 'Resume'}
+          {timer.running ? t('timer.pause') : done ? t('timer.startAgain') : t('timer.resume')}
         </button>
         {activeSession && (
           <button
             type="button"
             onClick={discard}
             disabled={busy}
-            aria-label="Stop and discard focus session"
+            aria-label={t('timer.stopDiscard')}
             className="h-7 rounded-md bg-red/10 px-2 text-[11px] text-red transition-colors hover:bg-red/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red/50 disabled:opacity-50"
           >
-            Stop
+            {t('timer.stop')}
           </button>
         )}
       </div>

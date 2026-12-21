@@ -1,8 +1,9 @@
-'use client';
+"use client";
 import { useState } from 'react';
 import { Badge } from '../../ui/Badge';
 import { priorityLabel, formatRelative } from '../../../lib/utils';
 import type { Task } from '../../../lib/api/tasks';
+import { useTranslation } from '../../../lib/i18n';
 
 interface TaskRowProps {
   task: Task;
@@ -27,6 +28,8 @@ export function TaskRow({
 }: TaskRowProps) {
   const [subtaskOpen, setSubtaskOpen] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState('');
+  const { t, locale } = useTranslation();
+  const dateLocale = locale === 'pt' ? 'pt-PT' : 'en-US';
   const done = task.status === 'COMPLETED';
   const overdue = !done && task.dueDate && new Date(task.dueDate) < new Date();
 
@@ -41,7 +44,7 @@ export function TaskRow({
           type="checkbox"
           checked={Boolean(selected)}
           onChange={() => onToggleSelect?.(task.id)}
-          aria-label={`Select ${task.title}`}
+          aria-label={t('taskRow.select', { title: task.title })}
           className="mt-1 h-4 w-4 flex-shrink-0 rounded border-border2 bg-card accent-accent"
         />
       )}
@@ -49,7 +52,7 @@ export function TaskRow({
       {/* Checkbox */}
       <button
         onClick={() => !done && onComplete(task.id)}
-        aria-label={done ? `${task.title} completed` : `Complete ${task.title}`}
+        aria-label={done ? t('taskRow.completed', { title: task.title }) : t('taskRow.complete', { title: task.title })}
         className={`mt-0.5 w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all ${
           done ? 'bg-accent border-accent' : 'border-border2 hover:border-accent'
         }`}
@@ -86,7 +89,7 @@ export function TaskRow({
           ))}
           {subtasks.length > 0 && (
             <span className="text-[10px] font-mono text-muted">
-              {doneSubtasks}/{subtasks.length} subtasks
+              {doneSubtasks}/{subtasks.length} {t('taskRow.subtasks')}
             </span>
           )}
           {task.recurrence && task.recurrence !== 'NONE' && (
@@ -128,11 +131,11 @@ export function TaskRow({
                 onChange={(event) => setSubtaskTitle(event.target.value)}
                 onBlur={() => { if (!subtaskTitle.trim()) setSubtaskOpen(false); }}
                 maxLength={200}
-                placeholder="Subtask title"
+                placeholder={t('taskRow.subtaskTitle')}
                 className="flex-1 rounded border border-border bg-bg px-2 py-1 text-[11px] text-text outline-none focus:border-accent/60"
               />
               <button type="submit" className="text-[11px] font-medium text-accent hover:underline">
-                Add
+                {t('common.save')}
               </button>
             </form>
           ) : (
@@ -141,7 +144,7 @@ export function TaskRow({
               onClick={() => setSubtaskOpen(true)}
               className="mt-1 text-[10px] text-muted hover:text-accent"
             >
-              + Subtask
+              {t('taskRow.addSubtask')}
             </button>
           )
         )}
@@ -150,10 +153,10 @@ export function TaskRow({
       {/* Meta */}
       {!compact && (
         <div className="flex items-center gap-2 flex-shrink-0 pt-0.5">
-          <Badge variant={priorityVariant} size="sm">{priorityLabel(task.priority)}</Badge>
+          <Badge variant={priorityVariant} size="sm">{priorityLabel(task.priority, dateLocale)}</Badge>
           {task.dueDate && (
             <span className={`text-[11px] font-mono ${overdue ? 'text-red' : 'text-muted'}`}>
-              {formatRelative(task.dueDate)}
+              {formatRelative(task.dueDate, dateLocale)}
             </span>
           )}
           {task.focusSessionsCount > 0 && (
@@ -165,7 +168,7 @@ export function TaskRow({
       {onDelete && (
         <button
           onClick={() => onDelete(task.id)}
-          aria-label={`Delete ${task.title}`}
+          aria-label={t('taskRow.delete', { title: task.title })}
           className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted hover:text-red transition-all p-1"
         >
           <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">

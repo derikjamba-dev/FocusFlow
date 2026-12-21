@@ -91,7 +91,7 @@ export function Sidebar() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-text">
-                {user?.name || 'Account'}
+                {user?.name || t('sidebar.account')}
               </p>
               <p className="truncate text-[10px] text-muted">{user?.email}</p>
             </div>
@@ -102,7 +102,7 @@ export function Sidebar() {
             className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted transition-colors hover:bg-card hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <span aria-hidden>↪</span>
-            Sign out
+            {t('sidebar.signOut')}
           </button>
         </div>
       </aside>

@@ -5,12 +5,13 @@ import { useTimerControls } from '../../../lib/hooks/use-timer-controls';
 import { useUpdateSession } from '../../../lib/hooks/use-sessions';
 import { useTasks } from '../../../lib/hooks/use-tasks';
 import { cn } from '../../../lib/utils';
+import { useTranslation } from '../../../lib/i18n';
 
 const PRESETS = [
   { label: '25m', seconds: 25 * 60 },
   { label: '50m', seconds: 50 * 60 },
   { label: '90m', seconds: 90 * 60 },
-  { label: 'Custom', seconds: null },
+  { label: 'custom', seconds: null },
 ];
 
 const CIRC = 2 * Math.PI * 54;
@@ -22,6 +23,7 @@ export function FocusTimer() {
   const { activeSession, timer, setTimerPreset, selectedTask, setSelectedTask, defaultDuration } =
     useAppStore();
   const [note, setNote] = useState(activeSession?.note ?? '');
+  const { t, locale } = useTranslation();
 
   const isCustom = modeIdx === PRESETS.length - 1;
   const presetTotal = isCustom ? customMinutes * 60 : PRESETS[modeIdx].seconds!;
@@ -86,7 +88,7 @@ export function FocusTimer() {
     <div className="flex flex-col items-center py-5 px-4">
       {timerDone && (
         <div className="text-[10px] font-medium text-accent mb-2 animate-pulse">
-          Time&apos;s up!
+          {t('timer.timesUp')}
         </div>
       )}
 
@@ -108,13 +110,13 @@ export function FocusTimer() {
             {minutes}:{secs}
           </span>
           <span className="text-[10px] text-muted mt-0.5">
-            {timerDone ? 'Done' : running ? 'Focusing' : activeSession ? 'Paused' : 'Ready'}
+            {timerDone ? t('timer.done') : running ? t('timer.focusing') : activeSession ? t('timer.paused') : t('timer.ready')}
           </span>
         </div>
       </div>
 
       <div className="w-full max-w-[240px] mb-4">
-        <label htmlFor="focus-task" className="sr-only">Task for this session</label>
+        <label htmlFor="focus-task" className="sr-only">{t('timer.taskForSession')}</label>
         <select
           id="focus-task"
           value={selectedTask?.id ?? ''}
@@ -126,7 +128,7 @@ export function FocusTimer() {
           disabled={running || Boolean(activeSession)}
           className="w-full px-3 py-2 text-xs bg-card border border-border rounded-lg text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
         >
-          <option value="">No task</option>
+          <option value="">{t('timer.noTask')}</option>
           {(tasksData?.tasks ?? []).map((task) => (
             <option key={task.id} value={task.id}>
               {task.title}
@@ -142,8 +144,8 @@ export function FocusTimer() {
         <button
           onClick={reset}
           disabled={busy}
-          aria-label="Reset timer"
-          title="Reset timer"
+          aria-label={t('timer.reset')}
+          title={t('timer.reset')}
           className="w-9 h-9 rounded-full bg-card border border-border text-muted hover:text-text hover:border-border2 transition-all text-sm flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
         >
           ↺
@@ -151,8 +153,8 @@ export function FocusTimer() {
         <button
           onClick={toggle}
           disabled={busy}
-          aria-label={running ? 'Pause focus timer' : 'Start or resume focus timer'}
-          title={running ? 'Pause' : activeSession ? 'Resume' : 'Start'}
+          aria-label={running ? t('timer.pauseTimer') : t('timer.startOrResume')}
+          title={running ? t('timer.pause') : activeSession ? t('timer.resume') : t('timer.startAgain')}
           className={cn(
             'w-12 h-12 rounded-full flex items-center justify-center text-bg font-semibold text-base transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-60',
             running ? 'bg-amber hover:bg-amber/80' : 'bg-accent hover:bg-accent2',
@@ -164,8 +166,8 @@ export function FocusTimer() {
           <button
             onClick={discard}
             disabled={busy}
-            aria-label="Stop and discard focus session"
-            title="Stop session"
+            aria-label={t('timer.stopDiscard')}
+            title={t('timer.stop')}
             className="w-9 h-9 rounded-full bg-red/10 border border-red/20 text-red hover:bg-red/20 transition-all text-sm flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red/50 disabled:opacity-50"
           >
             ■
@@ -193,7 +195,7 @@ export function FocusTimer() {
                 : 'bg-transparent border-border text-muted hover:border-border2 hover:text-text',
             )}
           >
-            {m.label}
+            {m.label === 'custom' ? (locale === 'pt' ? 'Personalizado' : 'Custom') : m.label}
           </button>
         ))}
       </div>
@@ -207,17 +209,17 @@ export function FocusTimer() {
             value={customMinutes}
             disabled={running || Boolean(timer.endsAt)}
             onChange={(e) => handleCustomChange(e.target.value)}
-            aria-label="Custom session minutes"
+            aria-label={t('timer.customMinutes')}
             className="w-20 px-2 py-1 text-xs font-mono text-center bg-card border border-border rounded-lg text-text focus:outline-none focus:border-accent disabled:opacity-50"
           />
-          <span className="text-[10px] text-muted font-mono">minutes</span>
+          <span className="text-[10px] text-muted font-mono">{t('settings.minutes')}</span>
         </div>
       )}
 
       {activeSession && (
         <div className="mt-4 w-full max-w-[260px]">
           <label htmlFor="session-note" className="sr-only">
-            Session note
+            {t('timer.sessionNote')}
           </label>
           <textarea
             id="session-note"
@@ -226,17 +228,17 @@ export function FocusTimer() {
             onBlur={saveNote}
             maxLength={2000}
             rows={2}
-            placeholder="Session note (optional)"
+            placeholder={t('timer.sessionNote')}
             className="w-full resize-none rounded-lg border border-border bg-card px-3 py-2 text-xs text-text placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           />
           {updateSession.isPending && (
-            <span className="text-[10px] text-muted">Saving…</span>
+            <span className="text-[10px] text-muted">{t('timer.saving')}</span>
           )}
         </div>
       )}
 
       {/* Keep the query mounted so the task selector stays warm. */}
-      <span className="sr-only">{tasksData?.total ?? 0} active tasks</span>
+      <span className="sr-only">{t('timer.activeTasks', { count: tasksData?.total ?? 0 })}</span>
     </div>
   );
 }

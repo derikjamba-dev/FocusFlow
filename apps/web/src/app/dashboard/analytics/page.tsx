@@ -4,6 +4,7 @@ import { useTasks } from '../../../lib/hooks/use-tasks';
 import { statsApi } from '../../../lib/api/stats';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
+import { useTranslation } from '../../../lib/i18n';
 
 function StatCard({ label, value, sub, color = 'text-text' }: { label: string; value: React.ReactNode; sub?: string; color?: string }) {
   return (
@@ -15,14 +16,15 @@ function StatCard({ label, value, sub, color = 'text-text' }: { label: string; v
   );
 }
 
-function BarChart({ data, valueKey, labelKey, color = '#7c6af7', height = 120 }: {
+function BarChart({ data, valueKey, labelKey, color = '#7c6af7', height = 120, emptyLabel }: {
   data: any[];
   valueKey: string;
   labelKey: string;
   color?: string;
   height?: number;
+  emptyLabel: string;
 }) {
-  if (!data?.length) return <div className="text-center text-sm text-muted py-8">No data</div>;
+  if (!data?.length) return <div className="text-center text-sm text-muted py-8">{emptyLabel}</div>;
   const max = Math.max(...data.map((d) => d[valueKey] ?? 0), 1);
   return (
     <div className="flex items-end gap-1" style={{ height }}>
@@ -47,21 +49,22 @@ function BarChart({ data, valueKey, labelKey, color = '#7c6af7', height = 120 }:
   );
 }
 
-function HeatMap({ days }: { days: any[] }) {
+function HeatMap({ days, locale }: { days: any[]; locale: string }) {
   if (!days?.length) return null;
   const max = Math.max(...days.map((d) => d.focusMinutes ?? 0), 1);
+  const dateLocale = locale === 'pt' ? 'pt-PT' : 'en-US';
   return (
     <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(14px, 1fr))' }}>
       {days.slice(-84).map((d, i) => {
         const intensity = (d.focusMinutes ?? 0) / max;
         const opacity = intensity < 0.1 ? 0.1 : intensity < 0.3 ? 0.3 : intensity < 0.6 ? 0.6 : 1;
-        const date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
+        const date = typeof d.date === 'string' && /^d{4}-d{2}-d{2}$/.test(d.date)
           ? new Date(`${d.date}T12:00:00`)
           : new Date(d.date);
         return (
           <div
             key={i}
-            title={`${date.toLocaleDateString('en', { month: 'short', day: 'numeric' })}: ${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h`}
+            title={`${date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' })}: ${Math.round((d.focusMinutes ?? 0) / 60 * 10) / 10}h`}
             className="aspect-square rounded-sm cursor-pointer transition-opacity hover:opacity-80"
             style={{ background: `rgba(110, 231, 183, ${opacity})` }}
           />
@@ -72,6 +75,7 @@ function HeatMap({ days }: { days: any[] }) {
 }
 
 export default function AnalyticsPage() {
+  const { t, locale } = useTranslation();
   const { data: streak } = useStreak();
   const { data: weekly } = useWeeklyStats();
   const { data: monthly } = useMonthlyStats();
@@ -86,13 +90,14 @@ export default function AnalyticsPage() {
     : 0;
 
   const parseDayDate = (value: string) =>
-    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    typeof value === 'string' && /^d{4}-d{2}-d{2}$/.test(value)
       ? new Date(`${value}T12:00:00`)
       : new Date(value);
 
+  const dateLocale = locale === 'pt' ? 'pt-PT' : 'en-US';
   const weekDays = (weekly?.days ?? []).map((d: any) => ({
     ...d,
-    label: parseDayDate(d.date).toLocaleDateString('en', { weekday: 'short' }).slice(0, 1),
+    label: parseDayDate(d.date).toLocaleDateString(dateLocale, { weekday: 'short' }).slice(0, 1),
   }));
 
   const monthDays = (monthly?.days ?? []).map((d: any) => ({
@@ -120,44 +125,50 @@ export default function AnalyticsPage() {
     1,
   );
 
+  const priorityLabel = (p: string) => {
+    if (p === 'HIGH') return t('analytics.priority.high');
+    if (p === 'MEDIUM') return t('analytics.priority.medium');
+    return t('analytics.priority.low');
+  };
+
   return (
     <div className="p-5 lg:p-7 max-w-5xl mx-auto">
       <div className="mb-6 flex items-start justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-text">Analytics</h1>
-          <p className="text-sm text-muted mt-0.5">Your productivity insights</p>
+          <h1 className="font-serif text-2xl font-bold text-text">{t('analytics.title')}</h1>
+          <p className="text-sm text-muted mt-0.5">{t('analytics.subtitle')}</p>
         </div>
         <Button size="sm" onClick={() => window.open(statsApi.exportUrl(), '_blank')}>
-          Export CSV
+          {t('analytics.exportCsv')}
         </Button>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <StatCard label="Avg Daily Focus" value={`${Math.round(avgDaily / 60 * 10) / 10}h`} sub="this month" color="text-purple2" />
-        <StatCard label="Completion Rate" value={`${completionRate}%`} sub="all time" color="text-accent" />
-        <StatCard label="Best Streak" value={`${streak?.bestStreak ?? streak?.streak ?? 0}`} sub="days" color="text-amber" />
-        <StatCard label="Tasks Done" value={doneTasks?.total ?? 0} sub="all time" color="text-blue" />
+        <StatCard label={t('analytics.avgDailyFocus')} value={`${Math.round(avgDaily / 60 * 10) / 10}h`} sub={t('common.thisMonth')} color="text-purple2" />
+        <StatCard label={t('analytics.completionRate')} value={`${completionRate}%`} sub={t('common.allTime')} color="text-accent" />
+        <StatCard label={t('analytics.bestStreak')} value={`${streak?.bestStreak ?? streak?.streak ?? 0}`} sub={t('dashboard.days')} color="text-amber" />
+        <StatCard label={t('analytics.tasksDone')} value={doneTasks?.total ?? 0} sub={t('common.allTime')} color="text-blue" />
       </div>
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-        <Card header={<span className="text-sm font-semibold text-text">This Week — Focus Minutes</span>}>
+        <Card header={<span className="text-sm font-semibold text-text">{t('analytics.thisWeekFocus')}</span>}>
           <div className="px-5 pb-5 pt-2">
-            <BarChart data={weekDays} valueKey="focusMinutes" labelKey="label" color="#7c6af7" height={110} />
+            <BarChart data={weekDays} valueKey="focusMinutes" labelKey="label" color="#7c6af7" height={110} emptyLabel={t('analytics.noData')} />
           </div>
         </Card>
 
-        <Card header={<span className="text-sm font-semibold text-text">This Month — Tasks Completed</span>}>
+        <Card header={<span className="text-sm font-semibold text-text">{t('analytics.thisMonthTasks')}</span>}>
           <div className="px-5 pb-5 pt-2">
-            <BarChart data={monthDays} valueKey="tasksCompleted" labelKey="label" color="#6ee7b7" height={110} />
+            <BarChart data={monthDays} valueKey="tasksCompleted" labelKey="label" color="#6ee7b7" height={110} emptyLabel={t('analytics.noData')} />
           </div>
         </Card>
       </div>
 
       {/* Priority breakdown */}
       {monthly?.priorityBreakdown && (
-        <Card header={<span className="text-sm font-semibold text-text">Tasks by Priority</span>}>
+        <Card header={<span className="text-sm font-semibold text-text">{t('analytics.tasksByPriority')}</span>}>
           <div className="px-5 py-4 space-y-3">
             {Object.entries(monthly.priorityBreakdown).map(([p, count]: [string, any]) => {
               const total = Object.values(monthly.priorityBreakdown as Record<string, number>).reduce((a: number, b: number) => a + b, 0);
@@ -165,7 +176,7 @@ export default function AnalyticsPage() {
               const color = p === 'HIGH' ? '#f87171' : p === 'MEDIUM' ? '#fbbf24' : '#60a5fa';
               return (
                 <div key={p} className="flex items-center gap-3">
-                  <span className="text-xs text-muted w-16">{p.charAt(0) + p.slice(1).toLowerCase()}</span>
+                  <span className="text-xs text-muted w-16">{priorityLabel(p)}</span>
                   <div className="flex-1 h-1.5 bg-border rounded-full overflow-hidden">
                     <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
                   </div>
@@ -181,36 +192,36 @@ export default function AnalyticsPage() {
       {insights && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
           <div className="bg-card border border-border rounded-xl p-4">
-            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Focus vs last week</p>
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">{t('analytics.focusVsLastWeek')}</p>
             <p className={`font-mono text-2xl font-semibold leading-none mb-1.5 ${focusDelta >= 0 ? 'text-accent' : 'text-red'}`}>
               {focusDelta >= 0 ? '+' : ''}{focusDelta}%
             </p>
             <p className="text-[11px] text-muted">
-              {insights.thisWeek.focusMinutes}m vs {insights.previousWeek.focusMinutes}m
+              {t('common.vsLastWeek', { current: `${insights.thisWeek.focusMinutes}m`, previous: `${insights.previousWeek.focusMinutes}m` })}
             </p>
           </div>
           <div className="bg-card border border-border rounded-xl p-4">
-            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Tasks vs last week</p>
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">{t('analytics.tasksVsLastWeek')}</p>
             <p className={`font-mono text-2xl font-semibold leading-none mb-1.5 ${taskDelta >= 0 ? 'text-accent' : 'text-red'}`}>
               {taskDelta >= 0 ? '+' : ''}{taskDelta}%
             </p>
             <p className="text-[11px] text-muted">
-              {insights.thisWeek.tasksCompleted} vs {insights.previousWeek.tasksCompleted}
+              {t('common.vsLastWeek', { current: insights.thisWeek.tasksCompleted, previous: insights.previousWeek.tasksCompleted })}
             </p>
           </div>
           <div className="bg-card border border-border rounded-xl p-4">
-            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Sessions this week</p>
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">{t('analytics.sessionsThisWeek')}</p>
             <p className="font-mono text-2xl font-semibold leading-none mb-1.5 text-blue">{insights.thisWeek.focusSessions}</p>
-            <p className="text-[11px] text-muted">last week {insights.previousWeek.focusSessions}</p>
+            <p className="text-[11px] text-muted">{t('common.lastWeek', { count: insights.previousWeek.focusSessions })}</p>
           </div>
           <div className="bg-card border border-border rounded-xl p-4">
-            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">Best focus hour</p>
+            <p className="text-[11px] font-medium text-muted uppercase tracking-wider mb-2">{t('analytics.bestFocusHour')}</p>
             <p className="font-mono text-2xl font-semibold leading-none mb-1.5 text-amber">
               {String(
                 [...hourData].sort((a, b) => b.focusMinutes - a.focusMinutes)[0]?.hour ?? 0,
               ).padStart(2, '0')}:00
             </p>
-            <p className="text-[11px] text-muted">this week</p>
+            <p className="text-[11px] text-muted">{t('common.thisWeek')}</p>
           </div>
         </div>
       )}
@@ -218,10 +229,10 @@ export default function AnalyticsPage() {
       {/* Focus split */}
       {insights && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-          <Card header={<span className="text-sm font-semibold text-text">Focus by Task</span>}>
+          <Card header={<span className="text-sm font-semibold text-text">{t('analytics.focusByTask')}</span>}>
             <div className="px-5 py-4 space-y-3">
               {insights.focusByTask.length === 0 && (
-                <p className="text-xs text-muted">No sessions this week</p>
+                <p className="text-xs text-muted">{t('analytics.noSessionsThisWeek')}</p>
               )}
               {insights.focusByTask.map((group) => (
                 <div key={group.id ?? 'none'} className="flex items-center gap-3">
@@ -238,10 +249,10 @@ export default function AnalyticsPage() {
             </div>
           </Card>
 
-          <Card header={<span className="text-sm font-semibold text-text">Focus by Project</span>}>
+          <Card header={<span className="text-sm font-semibold text-text">{t('analytics.focusByProject')}</span>}>
             <div className="px-5 py-4 space-y-3">
               {insights.focusByProject.length === 0 && (
-                <p className="text-xs text-muted">No sessions this week</p>
+                <p className="text-xs text-muted">{t('analytics.noSessionsThisWeek')}</p>
               )}
               {insights.focusByProject.map((group) => {
                 const max = Math.max(...insights.focusByProject.map((item) => item.focusMinutes), 1);
@@ -268,9 +279,9 @@ export default function AnalyticsPage() {
 
       {/* Productive hours */}
       {insights && (
-        <Card header={<span className="text-sm font-semibold text-text">Most Productive Hours</span>}>
+        <Card header={<span className="text-sm font-semibold text-text">{t('analytics.productiveHours')}</span>}>
           <div className="px-5 pb-5 pt-2">
-            <BarChart data={hourData} valueKey="focusMinutes" labelKey="label" color="#60a5fa" height={110} />
+            <BarChart data={hourData} valueKey="focusMinutes" labelKey="label" color="#60a5fa" height={110} emptyLabel={t('analytics.noData')} />
           </div>
         </Card>
       )}
@@ -279,18 +290,18 @@ export default function AnalyticsPage() {
       {monthDaysData.length > 0 && (
         <Card header={
           <div className="flex items-center justify-between w-full">
-            <span className="text-sm font-semibold text-text">Activity Heatmap</span>
+            <span className="text-sm font-semibold text-text">{t('analytics.activityHeatmap')}</span>
             <div className="flex items-center gap-1.5 text-[10px] text-muted">
-              <span>Less</span>
+              <span>{t('analytics.less')}</span>
               {[0.1, 0.3, 0.6, 1].map((o) => (
                 <div key={o} className="w-3 h-3 rounded-sm" style={{ background: `rgba(110,231,183,${o})` }} />
               ))}
-              <span>More</span>
+              <span>{t('analytics.more')}</span>
             </div>
           </div>
         }>
           <div className="px-5 py-4">
-            <HeatMap days={monthDaysData} />
+            <HeatMap days={monthDaysData} locale={locale} />
           </div>
         </Card>
       )}

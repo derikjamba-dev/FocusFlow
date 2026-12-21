@@ -283,16 +283,70 @@ export function useReorderTasks() {
         },
         () => ({ queued: true }),
       ),
-    onSuccess: (result, data) => {
-      if (result.queued) {
-        const position = new Map(data.ids.map((id, index) => [id, index]));
-        updateTaskLists(queryClient, (tasks) =>
-          [...tasks].sort(
-            (a, b) => (position.get(a.id) ?? 999) - (position.get(b.id) ?? 999),
-          ),
-        );
-        return;
+    onMutate: async (data) => {
+      await queryClient.cancelQueries({ queryKey: ['tasks'] });
+      const previous = queryClient.getQueriesData<NormalizedTaskList | Task[]>({
+        queryKey: ['tasks'],
+      });
+      const position = new Map(data.ids.map((id, index) => [id, index]));
+
+      queryClient.setQueriesData<NormalizedTaskList | Task[]>(
+        { queryKey: ['tasks'] },
+        (old) => {
+          if (!old) return old;
+
+          if (Array.isArray((old as NormalizedTaskList).tasks)) {
+            const list = old as NormalizedTaskList;
+            const idsInList = new Set(list.tasks.map((task) => task.id));
+            const relevant = data.ids.filter((id) => idsInList.has(id));
+            if (relevant.length === 0) return old;
+
+            const reordered = [...list.tasks].sort((a, b) => {
+              const aPos = position.get(a.id);
+              const bPos = position.get(b.id);
+              if (aPos === undefined && bPos === undefined) return 0;
+              if (aPos === undefined) return 1;
+              if (bPos === undefined) return -1;
+              return aPos - bPos;
+            });
+
+            return {
+              ...list,
+              tasks: reordered.map((task) =>
+                position.has(task.id) ? { ...task, sortOrder: position.get(task.id) } : task,
+              ),
+            };
+          }
+
+          if (Array.isArray(old)) {
+            const idsInList = new Set(old.map((task) => task.id));
+            const relevant = data.ids.filter((id) => idsInList.has(id));
+            if (relevant.length === 0) return old;
+            return [...old].sort((a, b) => {
+              const aPos = position.get(a.id);
+              const bPos = position.get(b.id);
+              if (aPos === undefined && bPos === undefined) return 0;
+              if (aPos === undefined) return 1;
+              if (bPos === undefined) return -1;
+              return aPos - bPos;
+            });
+          }
+
+          return old;
+        },
+      );
+
+      return { previous };
+    },
+    onError: (_err, _data, context) => {
+      if (context?.previous) {
+        for (const [key, value] of context.previous) {
+          queryClient.setQueryData(key as any, value);
+        }
       }
+    },
+    onSettled: (result) => {
+      if (result?.queued) return;
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });

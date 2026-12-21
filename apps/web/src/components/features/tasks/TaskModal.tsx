@@ -4,6 +4,7 @@ import { Modal } from '../../ui/Modal';
 import { Input } from '../../ui/Input';
 import { Button } from '../../ui/Button';
 import { useCreateProject, useCreateTask, useProjects } from '../../../lib/hooks/use-tasks';
+import { useTranslation } from '../../../lib/i18n';
 
 interface TaskModalProps {
   open: boolean;
@@ -11,6 +12,7 @@ interface TaskModalProps {
 }
 
 export function TaskModal({ open, onClose }: TaskModalProps) {
+  const { t } = useTranslation();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('MEDIUM');
@@ -51,7 +53,7 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
   };
 
   const handleSubmit = () => {
-    if (!title.trim()) { setError('Title is required'); return; }
+    if (!title.trim()) { setError(t('taskModal.titleRequired')); return; }
     createTask.mutate(
       {
         title: title.trim(),
@@ -71,17 +73,17 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
           reset();
           onClose();
         },
-        onError: () => setError('Failed to create task'),
+        onError: () => setError(t('taskModal.createFailed')),
       },
     );
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="New Task">
+    <Modal open={open} onClose={onClose} title={t('taskModal.title')}>
       <div className="p-5 space-y-4">
         <Input
-          label="Title"
-          placeholder="What needs to be done?"
+          label={t('taskModal.taskTitle')}
+          placeholder={t('taskModal.titlePlaceholder')}
           value={title}
           onChange={(e) => { setTitle(e.target.value); setError(''); }}
           error={error}
@@ -90,33 +92,33 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
         />
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-muted uppercase tracking-wide">Description</label>
+          <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.description')}</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             maxLength={4000}
-            placeholder="Optional details"
+            placeholder={t('taskModal.descriptionPlaceholder')}
             className="w-full resize-none rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-text placeholder:text-muted outline-none focus:border-accent/60 transition-colors"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">Priority</label>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.priority')}</label>
             <select
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
               className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text outline-none focus:border-accent/60 transition-colors"
             >
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="LOW">Low</option>
+              <option value="HIGH">{t('taskModal.priorityHigh')}</option>
+              <option value="MEDIUM">{t('taskModal.priorityMedium')}</option>
+              <option value="LOW">{t('taskModal.priorityLow')}</option>
             </select>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">Due Date</label>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.dueDate')}</label>
             <input
               type="date"
               value={dueDate}
@@ -128,13 +130,13 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">Project</label>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.project')}</label>
             <select
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
               className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text outline-none focus:border-accent/60 transition-colors"
             >
-              <option value="">No project</option>
+              <option value="">{t('taskModal.noProject')}</option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>{project.name}</option>
               ))}
@@ -142,26 +144,26 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted uppercase tracking-wide">Repeats</label>
+            <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.repeats')}</label>
             <select
               value={recurrence}
               onChange={(e) => setRecurrence(e.target.value)}
               className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text outline-none focus:border-accent/60 transition-colors"
             >
-              <option value="NONE">Never</option>
-              <option value="DAILY">Daily</option>
-              <option value="WEEKLY">Weekly</option>
-              <option value="MONTHLY">Monthly</option>
+              <option value="NONE">{t('taskModal.repeatNever')}</option>
+              <option value="DAILY">{t('taskModal.repeatDaily')}</option>
+              <option value="WEEKLY">{t('taskModal.repeatWeekly')}</option>
+              <option value="MONTHLY">{t('taskModal.repeatMonthly')}</option>
             </select>
           </div>
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-muted uppercase tracking-wide">Tags</label>
+          <label className="text-xs font-medium text-muted uppercase tracking-wide">{t('taskModal.tags')}</label>
           <input
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            placeholder="deep-work, study, admin"
+            placeholder={t('taskModal.tagsPlaceholder')}
             className="bg-card border border-border rounded-lg px-3 py-2.5 text-sm text-text placeholder:text-muted outline-none focus:border-accent/60 transition-colors"
           />
         </div>
@@ -170,7 +172,7 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
           <input
             value={newProject}
             onChange={(e) => setNewProject(e.target.value)}
-            placeholder="New project name"
+            placeholder={t('taskModal.newProjectName')}
             className="flex-1 bg-card border border-border rounded-lg px-3 py-2 text-xs text-text placeholder:text-muted outline-none focus:border-accent/60"
           />
           <Button
@@ -179,14 +181,14 @@ export function TaskModal({ open, onClose }: TaskModalProps) {
             loading={createProject.isPending}
             disabled={!newProject.trim()}
           >
-            Add project
+            {t('taskModal.addProject')}
           </Button>
         </div>
       </div>
       <div className="flex justify-end gap-2.5 px-5 py-4 border-t border-border">
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" onClick={handleSubmit} loading={createTask.isPending}>
-          Add Task
+          {t('taskModal.addTask')}
         </Button>
       </div>
     </Modal>

@@ -50,6 +50,8 @@ body {
   padding: 0;
   background-color: rgb(var(--color-bg));
   color: rgb(var(--color-text));
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

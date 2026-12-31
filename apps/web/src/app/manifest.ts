@@ -6,7 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'FocusFlow',
     description: 'Smart task prioritization and focus sessions',
     start_url: '/dashboard',
+    scope: '/',
     display: 'standalone',
+    lang: 'en',
     background_color: '#07080d',
     theme_color: '#07080d',
     icons: [

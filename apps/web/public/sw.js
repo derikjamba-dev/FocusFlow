@@ -1,6 +1,7 @@
-const CACHE = 'focusflow-shell-v2';
+const CACHE = 'focusflow-shell-v3';
 const SHELL = [
   '/',
+  '/dashboard',
   '/offline',
   '/icon-192.png',
   '/icon-512.png',

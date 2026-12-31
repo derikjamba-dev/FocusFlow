@@ -20,6 +20,24 @@ services:
           type: keyvalue
           name: focusflow-kv
           property: connectionString
+      - key: CORS_ORIGINS
+        value: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://127.0.0.1:8081,https://focusflow-web.onrender.com
+
+  - type: web
+    name: focusflow-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    autoDeploy: true
+    buildCommand: npm run build:web
+    startCommand: npm run start --workspace=apps/web -- -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        value: https://focusflow-api-6a4f.onrender.com/api/v1
 
   - type: keyvalue
     name: focusflow-kv

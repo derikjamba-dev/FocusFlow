@@ -104,10 +104,23 @@ npx eas-cli@latest build --platform ios --profile preview-simulator
 ```
 
 EAS login and Apple credentials are interactive; ask the user to complete them.
+`eas init` links the project to `@dm09_l/focusflow-mobile` and writes
+`extra.eas.projectId` into `app.json`. The `preview-simulator` build produces a
+simulator `.app.tar.gz`; `preview` (Ad Hoc / physical device) and `production`
+(TestFlight / App Store) require interactive Apple credentials setup.
 iOS does not have real focus blocking — `modules/focus-block/ios/FocusBlock.m`
 is a no-op stub.
 
 ## Troubleshooting
+
+- **`Invalid react-native-focus-block.podspec: unexpected token at '\uFEFF{'`**:
+  files written on Windows can carry a UTF-8 BOM, which Ruby's `JSON.parse`
+  rejects. Keep `.podspec`, `package.json`, `.h`, and `.m` under
+  `modules/focus-block/` BOM-free (UTF-8 without BOM). This caused the first
+  EAS iOS build to fail at `INSTALL_PODS`; fixed in commit `6acdd38`.
+- **EAS `preview` fails with "couldn't find any credentials suitable for internal distribution"**:
+  run `eas build --platform ios --profile preview` interactively to register the
+  Apple device and create the Ad Hoc provisioning profile.
 
 - **`Cannot convert provided notation to a File` in `build.gradle`**: caused by
   wrapping `release { ... }` inside an `if` in a second `signingConfigs` block.

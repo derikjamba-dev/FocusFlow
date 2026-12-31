@@ -29,7 +29,7 @@ services:
     plan: free
     region: frankfurt
     autoDeploy: true
-    buildCommand: npm run build:web
+    buildCommand: npm ci && npm run build:web
     startCommand: npm run start --workspace=apps/web -- -p $PORT
     envVars:
       - key: NODE_VERSION

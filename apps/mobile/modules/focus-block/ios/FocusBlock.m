@@ -1,4 +1,4 @@
-﻿#import "FocusBlock.h"
+#import "FocusBlock.h"
 
 @implementation FocusBlock
 

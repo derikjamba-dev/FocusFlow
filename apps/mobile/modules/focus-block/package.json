@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "react-native-focus-block",
   "version": "1.0.0",
   "description": "FocusFlow app-blocking native module (Android implementation, iOS stub)",

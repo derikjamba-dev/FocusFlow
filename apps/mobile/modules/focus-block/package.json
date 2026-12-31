@@ -1,7 +1,7 @@
-{
+﻿{
   "name": "react-native-focus-block",
   "version": "1.0.0",
-  "description": "Android app-blocking native module for FocusFlow focus mode",
+  "description": "FocusFlow app-blocking native module (Android implementation, iOS stub)",
   "main": "index.js",
   "license": "MIT",
   "peerDependencies": {

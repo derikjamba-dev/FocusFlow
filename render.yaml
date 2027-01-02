@@ -21,7 +21,7 @@ services:
           name: focusflow-kv
           property: connectionString
       - key: CORS_ORIGINS
-        value: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://127.0.0.1:8081,https://focusflow-web.onrender.com
+        value: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://127.0.0.1:8081,https://focusflow-web-jflf.onrender.com
 
   - type: web
     name: focusflow-web

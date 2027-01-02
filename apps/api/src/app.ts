@@ -45,7 +45,16 @@ function isOriginAllowed(origin: string): boolean {
     .map((value) => value.trim())
     .filter(Boolean);
   const allowed = configured.length > 0 ? configured : DEFAULT_ALLOWED_ORIGINS;
-  return allowed.includes(origin);
+  if (allowed.includes(origin)) return true;
+
+  // Render assigns suffixed hostnames (e.g. focusflow-web-xxxx.onrender.com).
+  // Allow HTTPS Render origins so the deployed web/PWA can call the API.
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && url.hostname.endsWith('.onrender.com');
+  } catch {
+    return false;
+  }
 }
 
 const corsOptions: cors.CorsOptions = {
